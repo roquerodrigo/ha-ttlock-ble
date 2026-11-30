@@ -50,6 +50,15 @@ updates:
       # Assistant along with pytest, pytest-asyncio and pytest-cov.
       - dependency-name: "homeassistant"
       - dependency-name: "pytest-homeassistant-custom-component"
+      # The Bluetooth and USB stack is pinned by Home Assistant's own bluetooth
+      # and usb components, so these follow the homeassistant pin instead of
+      # tracking PyPI: a newer release here is one Home Assistant never ships.
+      - dependency-name: "aiousbwatcher"
+      - dependency-name: "bleak"
+      - dependency-name: "bluetooth-adapters"
+      - dependency-name: "dbus-fast"
+      - dependency-name: "habluetooth"
+      - dependency-name: "serialx"
     commit-message:
       prefix: "deps"
       prefix-development: "deps-dev"
