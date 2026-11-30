@@ -1,0 +1,99 @@
+name: Manifest requirements
+
+# Dependabot bumps the pins in pyproject.toml and uv.lock but never reads
+# manifest.json, so a bump of a library Home Assistant installs leaves the
+# manifest behind the version the tests run against. This job carries the
+# tested pin over to each exact (==) manifest pin on Dependabot's own pull
+# requests; a >= floor is left alone, since raising it can clash with the
+# version Home Assistant itself pins for a shared library. It pushes
+# with RELEASE_TOKEN, a Dependabot secret here, because a push made with the
+# default token starts no workflow and would leave the new commit unchecked.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: manifest-requirements-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  align:
+    name: Align with the tested pins
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the pull request branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: false
+
+      - name: Carry the tested pins over to the manifest
+        id: align
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          REQUIREMENT = re.compile(
+              r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(?P<extras>\[[^\]]*\])?"
+              r"==(?P<version>[^\s,;]+)$"
+          )
+
+
+          def normalized(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          tested_versions = {}
+          for requirements in pyproject.get("dependency-groups", {}).values():
+              for requirement in requirements:
+                  if not isinstance(requirement, str):
+                      continue
+                  match = REQUIREMENT.match(requirement.replace(" ", ""))
+                  if match:
+                      tested_versions[normalized(match["name"])] = match["version"]
+
+          aligned_requirements = []
+          for manifest_path in sorted(Path("custom_components").glob("*/manifest.json")):
+              text = manifest_path.read_text(encoding="utf-8")
+              for requirement in json.loads(text).get("requirements", []):
+                  match = REQUIREMENT.match(requirement)
+                  if not match:
+                      continue
+                  tested_version = tested_versions.get(normalized(match["name"]))
+                  if tested_version in (None, match["version"]):
+                      continue
+                  aligned = f"{match['name']}{match['extras'] or ''}=={tested_version}"
+                  # Replacing the quoted string keeps the manifest's own formatting.
+                  text = text.replace(json.dumps(requirement), json.dumps(aligned))
+                  aligned_requirements.append(aligned)
+              manifest_path.write_text(text, encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"requirements={', '.join(aligned_requirements)}\n")
+
+      - name: Push the aligned manifest
+        if: steps.align.outputs.requirements != ''
+        env:
+          REQUIREMENTS: ${{ steps.align.outputs.requirements }}
+          HEAD_REF: ${{ github.head_ref }}
+          TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --all --quiet \
+            --message "deps(manifest): require ${REQUIREMENTS}" \
+            --message "Home Assistant installs the manifest requirements, so they follow the versions the test suite runs against."
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${HEAD_REF}"
