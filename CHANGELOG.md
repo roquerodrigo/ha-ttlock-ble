@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.13.1](https://github.com/roquerodrigo/ha-ttlock-ble/compare/v3.13.0...v3.13.1) (2026-11-30)
+
+### Bug fixes
+
+- Updated the ttlock-ble library to 0.3.7, so connecting to a lock that lacks some Device Information characteristics no longer logs a full traceback for each one. ([#182](https://github.com/roquerodrigo/ha-ttlock-ble/pull/182))
+
 ## [3.13.0](https://github.com/roquerodrigo/ha-ttlock-ble/compare/v3.12.2...v3.13.0) (2026-11-14)
 
 Home Assistant users are now named on lock and unlock records, new connection quality sensors were added, and commands complete faster.
