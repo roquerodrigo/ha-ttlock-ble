@@ -1,10 +1,18 @@
 name: Auto-assign
 
+# GitHub blocks `pull_request_target` by default on public repositories. A
+# `pull_request` run from a fork only gets a read-only token, so fork pull
+# requests are handled once their Commit lint run completes: `workflow_run` runs
+# in this repository with the permissions granted below.
+
 on:
   issues:
     types: [opened, reopened]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
+  workflow_run:
+    workflows: [Commit lint]
+    types: [completed]
   workflow_dispatch:
 
 concurrency:
@@ -15,6 +23,9 @@ permissions: {}
 
 jobs:
   auto-assign:
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name != github.repository)
     permissions:
       issues: write
       pull-requests: write
