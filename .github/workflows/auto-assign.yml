@@ -1,9 +1,11 @@
 name: Auto-assign
 
-# GitHub blocks `pull_request_target` by default on public repositories. A
-# `pull_request` run from a fork only gets a read-only token, so fork pull
-# requests are handled once their Commit lint run completes: `workflow_run` runs
-# in this repository with the permissions granted below.
+# GitHub blocks `pull_request_target` by default on public repositories, and a
+# `pull_request` run from a fork only gets a read-only token. Fork pull requests
+# are handled once their Commit lint run completes, since `workflow_run` runs in
+# this repository with the permissions granted below. A first-time contributor's
+# runs wait for approval and never complete on their own, so the hourly sweep
+# picks those pull requests up.
 
 on:
   issues:
@@ -13,6 +15,8 @@ on:
   workflow_run:
     workflows: [Commit lint]
     types: [completed]
+  schedule:
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 concurrency:
