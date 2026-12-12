@@ -21,6 +21,7 @@ from custom_components.ttlock_ble.clock_sync_store import TtlockBleClockSyncStor
 from custom_components.ttlock_ble.coordinator import (
     CLOCK_CHECK_INTERVAL_SECONDS,
     CLOCK_DRIFT_THRESHOLD_SECONDS,
+    CLOCK_RETRY_INTERVAL_SECONDS,
     CREDENTIAL_CHECK_INTERVAL_SECONDS,
     SOUND_CHECK_INTERVAL_SECONDS,
     TtlockBleDataUpdateCoordinator,
@@ -740,22 +741,25 @@ async def test_a_healthy_clock_is_measured_and_left_alone(hass) -> None:
     assert abs(sync["drift_seconds"]) < CLOCK_DRIFT_THRESHOLD_SECONDS
 
 
-async def test_a_drifted_clock_is_corrected(hass) -> None:
+async def test_a_drifted_clock_is_corrected_and_read_back(hass) -> None:
     conn = _clock_connection(lock_offset_seconds=-600.0)
+    before = dt_util.now().replace(tzinfo=None)
+    conn.async_get_lock_time.side_effect = [
+        before - timedelta(minutes=10),
+        before + timedelta(seconds=2),
+    ]
     coordinator = _coordinator(hass, {MAC: conn})
 
     await coordinator._async_update_data()
+    await coordinator._async_update_data()
 
     conn.async_calibrate_time.assert_awaited_once()
-    written = conn.async_calibrate_time.await_args.args[0]
-    assert written.tzinfo is None
-    # Written from a reference taken at the write, not the stale one the
-    # comparison used - reusing that would put the lock a round trip behind.
-    assert abs((written - dt_util.now().replace(tzinfo=None)).total_seconds()) < 5
-    assert (
-        coordinator.async_clock_sync(MAC)["drift_seconds"]
-        < -CLOCK_DRIFT_THRESHOLD_SECONDS
-    )
+    assert conn.async_calibrate_time.await_args.args[0].tzinfo is None
+    assert conn.async_get_lock_time.await_count == 2
+    sync = coordinator.async_clock_sync(MAC)
+    assert sync is not None
+    assert sync["drift_seconds"] == pytest.approx(-600, abs=5)
+    assert not sync.get("retry_pending")
 
 
 async def test_a_key_with_no_admin_password_still_reports_its_drift(hass) -> None:
@@ -766,7 +770,10 @@ async def test_a_key_with_no_admin_password_still_reports_its_drift(hass) -> Non
     await coordinator._async_update_data()
 
     conn.async_calibrate_time.assert_not_awaited()
-    assert coordinator.async_clock_sync(MAC) is not None
+    sync = coordinator.async_clock_sync(MAC)
+    assert sync is not None
+    assert not sync.get("retry_pending")
+    assert sync["drift_seconds"] < -CLOCK_DRIFT_THRESHOLD_SECONDS
 
 
 async def test_an_unreachable_clock_records_nothing(hass) -> None:
@@ -818,14 +825,90 @@ async def test_an_unreadable_stored_timestamp_is_treated_as_never_checked(hass) 
     conn.async_get_lock_time.assert_awaited_once()
 
 
-async def test_a_correction_that_never_reaches_the_lock_is_survivable(hass) -> None:
-    conn = _clock_connection(lock_offset_seconds=-600.0)
-    conn.async_calibrate_time = AsyncMock(return_value=False)
-    coordinator = _coordinator(hass, {MAC: conn})
+@pytest.mark.parametrize(
+    ("write_succeeds", "readback_offset"),
+    [(False, None), (True, None), (True, -120)],
+)
+async def test_unverified_correction_retries_on_a_later_connection(
+    hass, *, write_succeeds: bool, readback_offset: int | None
+) -> None:
+    conn = _clock_connection(lock_offset_seconds=-600)
+    before = dt_util.now().replace(tzinfo=None)
+    original = before - timedelta(minutes=10)
+    conn.async_calibrate_time.return_value = write_succeeds
+    conn.async_get_lock_time.side_effect = [
+        original,
+        *(
+            [
+                before + timedelta(seconds=readback_offset)
+                if readback_offset is not None
+                else None
+            ]
+            if write_succeeds
+            else []
+        ),
+    ]
+    store = TtlockBleClockSyncStore(hass)
+    coordinator = _coordinator(hass, {MAC: conn}, clock_syncs=store)
 
     await coordinator._async_update_data()
 
+    sync = coordinator.async_clock_sync(MAC)
+    assert sync is not None
+    assert sync["retry_pending"]
+    assert sync["drift_seconds"] == pytest.approx(-600, abs=5)
+    assert conn.async_get_lock_time.await_count == (2 if write_succeeds else 1)
+
+    # A new coordinator must honor the pacing of the stored retry.
+    coordinator = _coordinator(hass, {MAC: conn}, clock_syncs=store)
+    await coordinator._async_update_data()
     conn.async_calibrate_time.assert_awaited_once()
+
+    stored_time = dt_util.parse_datetime(sync["checked_at"])
+    assert stored_time is not None
+    store.async_remember(
+        MAC,
+        {
+            **sync,
+            "checked_at": (
+                stored_time - timedelta(seconds=CLOCK_RETRY_INTERVAL_SECONDS + 1)
+            ).isoformat(),
+        },
+    )
+    conn.async_calibrate_time.return_value = True
+    conn.async_get_lock_time.side_effect = [
+        original,
+        dt_util.now().replace(tzinfo=None),
+    ]
+    await coordinator._async_update_data()
+
+    assert conn.async_calibrate_time.await_count == 2
+    verified = coordinator.async_clock_sync(MAC)
+    assert verified is not None
+    assert verified["drift_seconds"] == pytest.approx(-600, abs=5)
+    assert not verified.get("retry_pending")
+
+
+async def test_overlapping_sessions_share_one_clock_check(hass) -> None:
+    conn = _clock_connection(lock_offset_seconds=0)
+    reading = asyncio.Event()
+    release_read = asyncio.Event()
+
+    async def read_clock():
+        reading.set()
+        await release_read.wait()
+        return dt_util.now().replace(tzinfo=None)
+
+    conn.async_get_lock_time.side_effect = read_clock
+    coordinator = _coordinator(hass, {MAC: conn})
+    first = hass.async_create_task(coordinator._async_align_clock(conn))
+    await reading.wait()
+    try:
+        await coordinator._async_align_clock(conn)
+        conn.async_get_lock_time.assert_awaited_once()
+    finally:
+        release_read.set()
+        await first
 
 
 async def test_the_log_read_carries_the_clock_check(hass) -> None:
