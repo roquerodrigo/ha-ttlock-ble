@@ -281,8 +281,10 @@ Nothing connects to the lock at startup.
 
 While a connection is open anyway, Home Assistant also checks the lock's
 clock once a day and corrects it when it is more than 30 seconds off. The
-correction needs the admin passcode. Without it, Clock drift still reports
-how far off the clock is.
+correction needs the admin passcode. After writing the time, Home Assistant
+reads it back and reports the measured difference. If it cannot verify the
+correction, it retries on a later connection after at least five minutes.
+A key without the admin passcode can still report how far off the clock is.
 
 ## Troubleshooting
 

@@ -74,6 +74,7 @@ STATE_PROBE_COOLDOWN_SECONDS = 300.0
 # lock has no NTP and drifts by seconds a day, so checking more often
 # than this spends a BLE round trip to learn nothing.
 CLOCK_CHECK_INTERVAL_SECONDS = 24 * 60 * 60
+CLOCK_RETRY_INTERVAL_SECONDS = 5 * 60
 
 # How far off the lock's clock has to read before it is written back.
 # Deliberately far above the two seconds the library defaults to: the
@@ -125,6 +126,7 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         self._connections = connections
         self._descriptions = descriptions
         self._clock_syncs = clock_syncs
+        self._clock_checks: set[str] = set()
         self._credentials = credentials
         self._described: set[str] = set()
         self._sound_enabled: dict[str, bool] = {}
@@ -500,77 +502,85 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
 
     async def _async_align_clock(self, connection: TtlockBleConnection) -> None:
         """
-        Compare the lock's clock against local time, and correct a drifted one.
+        Compare the lock's clock on an existing BLE session when due.
 
-        Rides on a session another read just opened, like the hardware
-        description does, and runs at most once a day per lock: the
-        answer moves by seconds a day, and a lock only grants a session
-        while it is awake.
-
-        The comparison is what makes the lock's operation-log records
-        trustworthy. Every record is stamped from this clock, with no
-        offset attached, and Home Assistant reads those stamps as local
-        time - so a lock whose clock has wandered files the door events
-        of a whole day at the wrong hour.
+        Every operation record uses this RTC without an offset, so a
+        drifted clock files door events at the wrong local time. The
+        comparison rides a session another read opened rather than
+        waking the lock solely for a diagnostic.
         """
         mac = connection.key.lockMac
-        if not self._async_clock_check_due(mac):
+        if mac in self._clock_checks or not self._async_clock_check_due(mac):
             return
-        before = dt_util.now()
-        lock_time = await connection.async_get_lock_time()
-        if lock_time is None:
-            return
-        # The reference is the midpoint of the read, not its start: the
-        # round trip takes seconds over BLE, and charging all of that to
-        # the lock would report a healthy clock as drifted.
-        reference = before + (dt_util.now() - before) / 2
-        drift = (lock_time - reference.replace(tzinfo=None)).total_seconds()
-        LOGGER.debug("Clock drift for %s: %+.1fs", mac, drift)
-        self._clock_syncs.async_remember(
-            mac,
-            {"checked_at": dt_util.utcnow().isoformat(), "drift_seconds": drift},
-        )
-        self.async_update_listeners()
-        if abs(drift) <= CLOCK_DRIFT_THRESHOLD_SECONDS:
-            return
-        await self._async_correct_clock(connection, drift)
+        self._clock_checks.add(mac)
+        try:
+            await self._async_check_clock(connection)
+        finally:
+            self._clock_checks.remove(mac)
 
-    async def _async_correct_clock(
-        self,
-        connection: TtlockBleConnection,
-        drift: float,
-    ) -> None:
+    async def _async_check_clock(self, connection: TtlockBleConnection) -> None:
         """
-        Write local time back to a lock whose clock has wandered.
+        Measure drift and use readback solely to choose the next interval.
 
-        The reference is taken here rather than reused from the
-        comparison: that one is already a round trip old by now, and
-        writing it would put the lock behind by exactly the delay the
-        check was measuring.
-
-        Only a key carrying an admin password can do this - the firmware
-        gates the write behind CHECK_ADMIN. A lock read through a key
-        without one still gets its drift reported; there is just nothing
-        this integration can do about it.
+        The write gets a fresh local reference because reusing the time
+        sampled before the BLE read would put the lock behind. Only a key
+        with an admin passcode can write it; all keys can measure drift.
         """
+        drift = await self._async_read_clock_drift(connection)
+        if drift is None:
+            return
+
+        retry_pending = False
         mac = connection.key.lockMac
-        if not connection.key.adminPs.isdigit():
+        LOGGER.debug("Clock of %s is %+.1fs off local time", mac, drift)
+        if (
+            abs(drift) > CLOCK_DRIFT_THRESHOLD_SECONDS
+            and connection.key.adminPs.isdigit()
+        ):
+            if abs(drift) > CLOCK_LARGE_CORRECTION_SECONDS:
+                LOGGER.info(
+                    "Clock of %s was %+.1fs off local time, correcting it", mac, drift
+                )
+            written = await connection.async_calibrate_time(
+                dt_util.now().replace(tzinfo=None)
+            )
+            if not written:
+                LOGGER.debug("Clock correction did not reach %s", mac)
+            verified_drift = (
+                await self._async_read_clock_drift(connection) if written else None
+            )
+            retry_pending = (
+                verified_drift is None
+                or abs(verified_drift) > CLOCK_DRIFT_THRESHOLD_SECONDS
+            )
+            if retry_pending:
+                LOGGER.debug("Could not verify clock correction for %s", mac)
+        elif abs(drift) > CLOCK_DRIFT_THRESHOLD_SECONDS:
             LOGGER.debug(
                 "Clock of %s is %+.1fs off, but its key carries no admin password",
                 mac,
                 drift,
             )
-            return
-        if abs(drift) > CLOCK_LARGE_CORRECTION_SECONDS:
-            LOGGER.info(
-                "Clock of %s was %+.1fs off local time, correcting it",
-                mac,
-                drift,
-            )
-        if not await connection.async_calibrate_time(
-            dt_util.now().replace(tzinfo=None)
-        ):
-            LOGGER.debug("Clock correction did not reach %s", mac)
+
+        sync: TtlockBleClockSync = {
+            "checked_at": dt_util.utcnow().isoformat(),
+            "drift_seconds": drift,
+        }
+        if retry_pending:
+            sync["retry_pending"] = True
+        self._clock_syncs.async_remember(mac, sync)
+        self.async_update_listeners()
+
+    async def _async_read_clock_drift(
+        self, connection: TtlockBleConnection
+    ) -> float | None:
+        """Use the read midpoint so BLE round-trip delay is not counted as drift."""
+        before = dt_util.now()
+        lock_time = await connection.async_get_lock_time()
+        if lock_time is None:
+            return None
+        reference = before + (dt_util.now() - before) / 2
+        return (lock_time - reference.replace(tzinfo=None)).total_seconds()
 
     async def _async_read_sound(self, connection: TtlockBleConnection) -> None:
         """
@@ -697,7 +707,12 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         if checked_at is None:
             return True
         age = (dt_util.utcnow() - checked_at).total_seconds()
-        return age >= CLOCK_CHECK_INTERVAL_SECONDS
+        interval = (
+            CLOCK_RETRY_INTERVAL_SECONDS
+            if last.get("retry_pending")
+            else CLOCK_CHECK_INTERVAL_SECONDS
+        )
+        return age >= interval
 
     @callback
     def _async_apply_description(
