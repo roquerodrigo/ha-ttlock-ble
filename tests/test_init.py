@@ -7,8 +7,11 @@ async def test_setup_entry_loads_successfully(hass, setup_integration) -> None:
     assert setup_integration.state == ConfigEntryState.LOADED
 
 
-async def test_setup_entry_registers_update_listener(hass, setup_integration) -> None:
-    assert len(setup_integration.update_listeners) == 1
+async def test_setup_entry_registers_no_update_listener(
+    hass, setup_integration
+) -> None:
+    """The options flow reloads the entry; a listener would reload it twice."""
+    assert setup_integration.update_listeners == []
 
 
 async def test_unload_entry_succeeds(
@@ -21,14 +24,6 @@ async def test_unload_entry_succeeds(
 
 async def test_reload_entry_restores_loaded_state(hass, setup_integration) -> None:
     await hass.config_entries.async_reload(setup_integration.entry_id)
-    await hass.async_block_till_done()
-    assert setup_integration.state == ConfigEntryState.LOADED
-
-
-async def test_async_reload_entry_calls_reload(hass, setup_integration) -> None:
-    from custom_components.ttlock_ble import async_reload_entry
-
-    await async_reload_entry(hass, setup_integration)
     await hass.async_block_till_done()
     assert setup_integration.state == ConfigEntryState.LOADED
 

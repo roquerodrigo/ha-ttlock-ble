@@ -93,7 +93,7 @@ Every cloud call in the flow, `_async_fetch_keys` included, maps its exceptions 
 
 ### Options flow
 
-`options_flow.py` exposes a single option, `permanent_connection` (bool; default off). Changing it triggers `async_reload_entry`. There is no polling interval and no reconnect pacing to configure: nothing connects unless a command needs the lock, the lock advertises records worth reading, or this option asks for a session to be held open.
+`options_flow.py` exposes a single option, `permanent_connection` (bool; default off). Changing it reloads the entry, because `TtlockBleOptionsFlow` is an `OptionsFlowWithReload`. The entry registers no update listener: Home Assistant reports one as deprecated when a reauth or reconfigure flow reloads the entry itself. There is no polling interval and no reconnect pacing to configure: nothing connects unless a command needs the lock, the lock advertises records worth reading, or this option asks for a session to be held open.
 
 ### API client
 
