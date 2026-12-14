@@ -57,14 +57,13 @@ class TtlockBleEntity(CoordinatorEntity[TtlockBleDataUpdateCoordinator]):
         )
         if description is None:
             return device_info
-        # A key present here is written to the registry device, `None`
-        # included, and only a key left out means "leave this alone".
-        # Spelling out an unknown version would blank the one a poll
-        # stamped on the device before this entity was registered.
+        # A field left unset leaves the registry device's value alone, while
+        # `None` blanks it: spelling out an unknown version would erase the
+        # one a poll stamped on the device before this entity was registered.
         if description["hardware_version"]:
-            device_info["hw_version"] = description["hardware_version"]
+            device_info.hw_version = description["hardware_version"]
         if description["firmware_version"]:
-            device_info["sw_version"] = description["firmware_version"]
+            device_info.sw_version = description["firmware_version"]
         return device_info
 
     @property
