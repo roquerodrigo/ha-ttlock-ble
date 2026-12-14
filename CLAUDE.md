@@ -28,6 +28,8 @@ Verify the pairing on PyPI before committing: the `requires_dist` of `pytest-hom
 
 `pytest`, `pytest-asyncio` and `pytest-cov` are not pinned directly: the harness pins them, so they move with it. Dependabot ignores both `homeassistant` and the harness.
 
+The Bluetooth and USB stack in the dev group (`aiousbwatcher`, `bleak`, `bluetooth-adapters`, `dbus-fast`, `habluetooth`, `serialx`) is pinned by Home Assistant's own `bluetooth` and `usb` components, so Dependabot ignores it too (`.github/dependabot.yml`): a Home Assistant bump must move those pins to the versions the new release ships, or the suite runs against a stack Home Assistant never installs.
+
 ## The `ttlock-ble` SDK pin
 
 This integration wraps the sibling repo [`ttlock-ble`](https://github.com/roquerodrigo/ttlock-ble), which owns all BLE protocol/crypto logic and the cloud login client. The pin lives in **two places that can drift**:
@@ -36,6 +38,8 @@ This integration wraps the sibling repo [`ttlock-ble`](https://github.com/roquer
 - `pyproject.toml` → `dependency-groups.dev` → `"ttlock-ble==<version>"` — this is what lint/mypy/pytest run against locally and in CI.
 
 If these two pins diverge, the tests would pass against an SDK version users never get — `tests/test_packaging.py` fails the suite when they differ. A breaking change in the SDK's public API (`TTLockCloud`, `TTLockClient`, `VirtualKey`, `CloudError`, the `disconnected_callback` signature) requires bumping both pins together, then re-running lint + tests here — the SDK repo's own release does not by itself update anything on this side.
+
+Dependabot bumps only the `pyproject.toml` pin; on its own pull requests `.github/workflows/manifest-requirements.yml` copies every tested `==` pin over to `manifest.json` and pushes the commit. A bump made by hand gets no such help and must edit both files.
 
 ## Architecture
 
