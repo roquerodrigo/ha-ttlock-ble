@@ -228,13 +228,12 @@ async def test_door_binary_sensor_survives_a_reload_with_its_last_state(
 async def test_door_binary_sensor_registered_without_a_state_starts_unknown(
     hass,
     enable_bluetooth,
-    enable_custom_integrations,
     sample_stored_key,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     from homeassistant.helpers import entity_registry as er
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain="ttlock_ble",

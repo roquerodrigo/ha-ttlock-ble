@@ -94,11 +94,10 @@ async def test_battery_sensor_unknown_when_coordinator_returns_none(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -808,7 +807,7 @@ async def test_last_unlocked_by_takes_an_undated_unlock(
 
 async def _setup_with_restored(hass, sample_stored_key, value, attributes) -> None:
     from homeassistant.core import State
-    from pytest_homeassistant_custom_component.common import (
+    from pytest_homeassistant.common import (
         MockConfigEntry,
         mock_restore_cache_with_extra_data,
     )
@@ -837,7 +836,6 @@ async def _setup_with_restored(hass, sample_stored_key, value, attributes) -> No
 async def test_last_unlocked_by_survives_a_restart(
     hass,
     enable_bluetooth,
-    enable_custom_integrations,
     sample_stored_key,
     sample_virtual_key,
     mock_cloud,
@@ -875,7 +873,6 @@ async def test_last_unlocked_by_survives_a_restart(
 async def test_last_unlocked_by_restores_an_unknown_unlock(
     hass,
     enable_bluetooth,
-    enable_custom_integrations,
     sample_stored_key,
     mock_cloud,
     mock_ttlock_connection,

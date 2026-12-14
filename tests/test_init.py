@@ -57,14 +57,13 @@ async def test_an_undecodable_advertisement_reads_the_unknown_position(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """Being heard is proof the lock is in range, which is when a read is worth it."""
     from unittest.mock import MagicMock, patch
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -101,13 +100,12 @@ async def test_unload_invokes_bluetooth_unsubs(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     from unittest.mock import MagicMock, patch
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -152,12 +150,11 @@ async def test_permanent_connection_starts_the_session(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """The option is what asks for a session to be held open."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import CONF_PERMANENT_CONNECTION, DOMAIN
 
@@ -177,13 +174,12 @@ async def test_setup_prunes_devices_for_removed_locks(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """A device whose lock left the entry's keys is removed on setup."""
     from homeassistant.helpers import device_registry
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -219,13 +215,12 @@ async def test_setup_removes_a_device_that_is_not_a_lock(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """Only a lock is a device of its own; anything else under the entry goes."""
     from homeassistant.helpers import device_registry
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -291,7 +286,6 @@ async def test_reauth_key_refresh_prunes_the_replaced_lock(
     sample_stored_key,
     sample_virtual_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
@@ -299,7 +293,7 @@ async def test_reauth_key_refresh_prunes_the_replaced_lock(
     from dataclasses import replace
 
     from homeassistant.helpers import device_registry
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -355,14 +349,13 @@ async def test_failed_platform_setup_still_stops_the_connections(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """A platform that cannot be set up must not leave reconnect loops running."""
     from unittest.mock import patch
 
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 

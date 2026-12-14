@@ -288,7 +288,7 @@ async def test_unreachable_lock_is_retried_after_the_cooldown(hass) -> None:
     """An unreachable lock reports nothing rather than raising, keeping the flag up."""
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     from custom_components.ttlock_ble.coordinator import LOG_RETRY_COOLDOWN_SECONDS
 
@@ -367,7 +367,7 @@ async def test_a_pending_read_is_retried_on_a_timer(hass) -> None:
     """
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     from custom_components.ttlock_ble.coordinator import LOG_RETRY_COOLDOWN_SECONDS
 
@@ -398,7 +398,7 @@ async def test_the_retry_stops_once_the_flag_clears(hass) -> None:
     await hass.async_block_till_done()
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     from custom_components.ttlock_ble.coordinator import LOG_RETRY_COOLDOWN_SECONDS
 
@@ -448,7 +448,7 @@ async def test_the_read_is_tried_again_after_the_cooldown(hass) -> None:
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     from custom_components.ttlock_ble.coordinator import STATE_PROBE_COOLDOWN_SECONDS
 
@@ -577,11 +577,11 @@ async def test_an_unchanged_description_is_not_written_again(hass) -> None:
 
 async def test_the_hardware_strings_reach_the_registry_device(
     hass,
-    enable_custom_integrations,
+    enable_bluetooth,
 ) -> None:
     """`device_info` is only read at registration, so the device is updated in place."""
     from homeassistant.helpers import device_registry
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -611,11 +611,11 @@ async def test_the_hardware_strings_reach_the_registry_device(
 
 async def test_a_field_the_lock_leaves_out_keeps_what_the_device_had(
     hass,
-    enable_custom_integrations,
+    enable_bluetooth,
 ) -> None:
     """The protocol version is worth more on the device than an empty model."""
     from homeassistant.helpers import device_registry
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -688,7 +688,7 @@ async def test_a_cancelled_retry_never_fires_again(hass) -> None:
     """The unloaded entry must not keep reading a lock it no longer owns."""
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     from custom_components.ttlock_ble.coordinator import LOG_RETRY_COOLDOWN_SECONDS
 

@@ -7,7 +7,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 from ttlock_ble import (
     CardEntry,
     FingerprintEntry,
@@ -115,7 +115,6 @@ async def test_a_key_that_cannot_administer_gets_no_listed_credentials(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
@@ -145,7 +144,6 @@ async def test_a_key_that_cannot_administer_still_learns_passcodes_from_the_log(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:

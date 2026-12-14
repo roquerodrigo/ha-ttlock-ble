@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ttlock_ble.const import DOMAIN
 
@@ -215,7 +215,7 @@ class TestConfigFlow:
     async def test_manual_step_shows_the_form(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
     ) -> None:
         result = await _start_manual_flow(hass)
         assert result["type"] == FlowResultType.FORM
@@ -224,7 +224,7 @@ class TestConfigFlow:
     async def test_manual_step_creates_an_entry_without_credentials(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
     ) -> None:
         flow = await _start_manual_flow(hass)
         with patch(
@@ -244,7 +244,7 @@ class TestConfigFlow:
     async def test_manual_step_keeps_the_form_on_bad_input(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
     ) -> None:
         flow = await _start_manual_flow(hass)
         result = await hass.config_entries.flow.async_configure(
@@ -256,7 +256,7 @@ class TestConfigFlow:
     async def test_manual_step_is_keyed_by_the_lock_mac(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
     ) -> None:
         flow = await _start_manual_flow(hass)
         with patch(
@@ -272,7 +272,7 @@ class TestConfigFlow:
     async def test_manual_step_rejects_a_second_entry_for_the_same_lock(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
     ) -> None:
         MockConfigEntry(
             domain=DOMAIN,
@@ -295,7 +295,7 @@ class TestReconfigure:
     async def test_manual_entry_reconfigures_through_the_key_form(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
         mock_ttlock_connection,
     ) -> None:
         """An entry with no account must not be sent to the credentials form."""
@@ -313,7 +313,7 @@ class TestReconfigure:
     async def test_reconfigure_updates_the_stored_key(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
         mock_ttlock_connection,
     ) -> None:
         key = _manual_key(hass).build(dict(MANUAL_INPUT))
@@ -339,7 +339,7 @@ class TestReconfigure:
     async def test_reconfigure_moves_the_unique_id_with_a_corrected_mac(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
         mock_ttlock_connection,
     ) -> None:
         """Fixing a typo in the MAC must move the entry's unique id with it."""
@@ -368,7 +368,7 @@ class TestReconfigure:
     async def test_reconfigure_rejects_a_mac_another_entry_holds(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
         mock_ttlock_connection,
     ) -> None:
         """Retyping the MAC of an already-configured lock must abort."""
@@ -401,7 +401,7 @@ class TestReconfigure:
     async def test_reconfigure_keeps_the_form_on_bad_input(
         self,
         hass,
-        enable_custom_integrations,
+        enable_bluetooth,
         mock_ttlock_connection,
     ) -> None:
         key = _manual_key(hass).build(dict(MANUAL_INPUT))
@@ -422,7 +422,7 @@ class TestReconfigure:
 
 async def test_manual_step_rejects_a_lock_a_cloud_entry_already_has(
     hass,
-    enable_custom_integrations,
+    enable_bluetooth,
 ) -> None:
     """A cloud entry is keyed by the account, so the MAC has to be checked too."""
     key = _manual_key(hass).build(dict(MANUAL_INPUT))

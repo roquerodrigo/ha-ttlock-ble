@@ -3,16 +3,16 @@ TTLock BLE cloud-bootstrap client.
 
 Wraps `ttlock_ble.TTLockCloud` so the config flow and entry setup only
 see the integration's own exception hierarchy. Calls run through a
-shared `httpx.AsyncClient` supplied by Home Assistant; cleanup of that
+shared `httpx2.AsyncClient` supplied by Home Assistant; cleanup of that
 client stays with the caller.
 """
 
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-import httpx
+import httpx2
 
 from ttlock_ble import CLOUD_APPS, CloudError, TTLockCloud
 
@@ -25,15 +25,22 @@ from .exceptions import (
 )
 
 if TYPE_CHECKING:
+    import httpx
+
     from ttlock_ble import VirtualKey
 
 
 class TtlockBleApiClient:
     """Thin async wrapper around `TTLockCloud` for the integration."""
 
-    def __init__(self, *, httpx_client: httpx.AsyncClient, cloud_app: str) -> None:
-        """Bind to an HA-managed `httpx.AsyncClient`, signing in as `cloud_app`."""
-        self._cloud = TTLockCloud.for_app(CLOUD_APPS[cloud_app], client=httpx_client)
+    def __init__(self, *, httpx_client: httpx2.AsyncClient, cloud_app: str) -> None:
+        """Bind to an HA-managed `httpx2.AsyncClient`, signing in as `cloud_app`."""
+        # The SDK annotates the httpx client; it only calls `post` on it, which
+        # httpx2, the client Home Assistant hands out, offers unchanged.
+        self._cloud = TTLockCloud.for_app(
+            CLOUD_APPS[cloud_app],
+            client=cast("httpx.AsyncClient", httpx_client),
+        )
 
     async def async_login(self, username: str, password: str) -> None:
         """Discover the regional endpoint and log into the TTLock cloud."""
@@ -43,7 +50,7 @@ class TtlockBleApiClient:
             await self._cloud.login(username, password)
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             msg = f"Failed to reach TTLock cloud: {exc}"
             raise TtlockBleApiClientCommunicationError(msg) from exc
 
@@ -53,7 +60,7 @@ class TtlockBleApiClient:
             await self._cloud.request_login_verification_code(account)
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             msg = f"Failed to reach TTLock cloud: {exc}"
             raise TtlockBleApiClientCommunicationError(msg) from exc
 
@@ -69,7 +76,7 @@ class TtlockBleApiClient:
             await self._cloud.login(username, password)
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             msg = f"Failed to reach TTLock cloud: {exc}"
             raise TtlockBleApiClientCommunicationError(msg) from exc
 
@@ -79,7 +86,7 @@ class TtlockBleApiClient:
             return await self._cloud.list_keys()
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             msg = f"Failed to reach TTLock cloud: {exc}"
             raise TtlockBleApiClientCommunicationError(msg) from exc
 

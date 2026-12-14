@@ -42,17 +42,18 @@ updates:
           - "*"
         exclude-patterns:
           - "homeassistant"
-          - "pytest-homeassistant-custom-component"
+          - "pytest-homeassistant"
     ignore:
       # Home Assistant and its test harness are bumped together by hand: the
       # pin tracks the ``homeassistant`` key in hacs.json, and each
-      # pytest-homeassistant-custom-component release pins one exact Home
-      # Assistant along with pytest, pytest-asyncio and pytest-cov.
+      # pytest-homeassistant release pins one exact Home Assistant along with
+      # pytest and pytest-asyncio.
       - dependency-name: "homeassistant"
-      - dependency-name: "pytest-homeassistant-custom-component"
-      # The Bluetooth and USB stack is pinned by Home Assistant's own bluetooth
-      # and usb components, so these follow the homeassistant pin instead of
-      # tracking PyPI: a newer release here is one Home Assistant never ships.
+      - dependency-name: "pytest-homeassistant"
+      # The Bluetooth and USB stack is pinned by Home Assistant's own bluetooth,
+      # usb and hassio components, so these follow the homeassistant pin instead
+      # of tracking PyPI: a newer release here is one Home Assistant never ships.
+      - dependency-name: "aiohasupervisor"
       - dependency-name: "aiousbwatcher"
       - dependency-name: "bleak"
       - dependency-name: "bluetooth-adapters"

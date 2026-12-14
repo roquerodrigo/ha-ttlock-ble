@@ -22,11 +22,10 @@ async def test_no_refresh_button_for_a_non_admin_key(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 

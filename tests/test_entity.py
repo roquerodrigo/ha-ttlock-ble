@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, format_mac
+from homeassistant.helpers.typing import Undefined
 
 from custom_components.ttlock_ble.clock_sync_store import TtlockBleClockSyncStore
 from custom_components.ttlock_ble.const import DOMAIN, MANUFACTURER
@@ -31,18 +32,18 @@ async def test_entity_device_info_identifiers_keyed_by_mac(
 ) -> None:
     info = _entity(hass, sample_virtual_key).device_info
     mac = format_mac(sample_virtual_key.lockMac)
-    assert info["identifiers"] == {(DOMAIN, mac)}
-    assert info["connections"] == {(CONNECTION_BLUETOOTH, mac)}
+    assert info.identifiers == {(DOMAIN, mac)}
+    assert info.connections == {(CONNECTION_BLUETOOTH, mac)}
 
 
 async def test_entity_device_info_name_prefers_alias(hass, sample_virtual_key) -> None:
     info = _entity(hass, sample_virtual_key).device_info
-    assert info["name"] == sample_virtual_key.lockAlias
+    assert info.name == sample_virtual_key.lockAlias
 
 
 async def test_entity_device_info_manufacturer(hass, sample_virtual_key) -> None:
     info = _entity(hass, sample_virtual_key).device_info
-    assert info["manufacturer"] == MANUFACTURER
+    assert info.manufacturer == MANUFACTURER
 
 
 async def test_entity_device_info_model_carries_protocol(
@@ -50,11 +51,11 @@ async def test_entity_device_info_model_carries_protocol(
 ) -> None:
     """Until a lock is read, its protocol version is all that is known."""
     info = _entity(hass, sample_virtual_key).device_info
-    assert info["model"] == "Protocol 5.3"
+    assert info.model == "Protocol 5.3"
     # Spelled out, an unknown version would blank whatever a poll had
     # already stamped on the registry device; left out, it is kept.
-    assert "hw_version" not in info
-    assert "sw_version" not in info
+    assert info.hw_version is Undefined
+    assert info.sw_version is Undefined
 
 
 async def test_entity_device_info_prefers_what_the_lock_reported(
@@ -69,9 +70,9 @@ async def test_entity_device_info_prefers_what_the_lock_reported(
             "firmware_version": "6.5.20.24121101",
         },
     ).device_info
-    assert info["model"] == "SN534-4P-T78-BELL"
-    assert info["hw_version"] == "1.7"
-    assert info["sw_version"] == "6.5.20.24121101"
+    assert info.model == "SN534-4P-T78-BELL"
+    assert info.hw_version == "1.7"
+    assert info.sw_version == "6.5.20.24121101"
 
 
 async def test_entity_device_info_keeps_the_protocol_when_no_model_was_read(
@@ -87,9 +88,9 @@ async def test_entity_device_info_keeps_the_protocol_when_no_model_was_read(
             "firmware_version": "6.5.20.24121101",
         },
     ).device_info
-    assert info["model"] == "Protocol 5.3"
-    assert "hw_version" not in info
-    assert info["sw_version"] == "6.5.20.24121101"
+    assert info.model == "Protocol 5.3"
+    assert info.hw_version is Undefined
+    assert info.sw_version == "6.5.20.24121101"
 
 
 async def test_entity_falls_back_to_lock_name_when_alias_missing(
@@ -97,7 +98,7 @@ async def test_entity_falls_back_to_lock_name_when_alias_missing(
 ) -> None:
     sample_virtual_key.lockAlias = ""
     info = _entity(hass, sample_virtual_key).device_info
-    assert info["name"] == sample_virtual_key.lockName
+    assert info.name == sample_virtual_key.lockName
 
 
 async def test_entity_falls_back_to_mac_when_both_missing(
@@ -106,7 +107,7 @@ async def test_entity_falls_back_to_mac_when_both_missing(
     sample_virtual_key.lockAlias = ""
     sample_virtual_key.lockName = ""
     info = _entity(hass, sample_virtual_key).device_info
-    assert info["name"] == sample_virtual_key.lockMac
+    assert info.name == sample_virtual_key.lockMac
 
 
 async def test_entity_lock_state_returns_none_when_no_coordinator_data(
