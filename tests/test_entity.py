@@ -138,3 +138,45 @@ async def test_entity_lock_state_reads_from_coordinator(
     }
     assert entity._lock_state is not None
     assert entity._lock_state["locked"] is True
+
+
+async def test_a_known_description_reaches_the_registry_device_at_setup(
+    hass,
+    enable_bluetooth,
+    sample_stored_key,
+    mock_cloud,
+    mock_ttlock_connection,
+) -> None:
+    """Versions a lock reported in an earlier run are on its device from the start."""
+    from homeassistant.helpers import device_registry
+    from pytest_homeassistant.common import MockConfigEntry
+
+    from custom_components.ttlock_ble.device_description_store import (
+        async_get_device_description_store,
+    )
+
+    descriptions = await async_get_device_description_store(hass)
+    descriptions.async_remember(
+        sample_stored_key["lockMac"],
+        {
+            "model": "SN534-4P-T78-BELL",
+            "hardware_version": "1.7",
+            "firmware_version": "6.5.20.24121101",
+        },
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"username": "user@example.com", "keys": [sample_stored_key]},
+        unique_id="user_example_com",
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    device = device_registry.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, format_mac(sample_stored_key["lockMac"])), entry.entry_id
+    )
+    assert device is not None
+    assert device.model == "SN534-4P-T78-BELL"
+    assert device.hw_version == "1.7"
+    assert device.sw_version == "6.5.20.24121101"

@@ -25,7 +25,7 @@ from homeassistant.helpers.device_registry import (
 )
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.event import async_call_later
-from homeassistant.helpers.typing import UNDEFINED
+from homeassistant.helpers.typing import Undefined
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -723,9 +723,9 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
             return
         device_registry.async_update_device(
             device.id,
-            model=description["model"] or UNDEFINED,
-            hw_version=description["hardware_version"] or UNDEFINED,
-            sw_version=description["firmware_version"] or UNDEFINED,
+            model=description["model"] or Undefined,
+            hw_version=description["hardware_version"] or Undefined,
+            sw_version=description["firmware_version"] or Undefined,
         )
 
 

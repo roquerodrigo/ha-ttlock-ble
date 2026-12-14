@@ -25,6 +25,23 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture(autouse=True)
+def fail_on_deprecated_usage(caplog: pytest.LogCaptureFixture) -> Generator[None]:
+    """Fail the test when Home Assistant reports a deprecated use by the integration.
+
+    `caplog.records` in teardown holds only teardown records, so the setup
+    and call phases are read explicitly.
+    """
+    yield
+    reports = [
+        record.getMessage()
+        for phase in ("setup", "call")
+        for record in caplog.get_records(phase)
+        if record.name == "homeassistant.helpers.frame"
+    ]
+    assert not reports
+
+
+@pytest.fixture(autouse=True)
 def expected_lingering_timers() -> bool:
     """Allow HA bluetooth scanner timers to outlive each test.
 
