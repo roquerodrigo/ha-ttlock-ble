@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import probatio
-from homeassistant.config_entries import ConfigFlowResult, OptionsFlow
+from homeassistant.config_entries import ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.helpers import selector
 
 from .const import CONF_PERMANENT_CONNECTION
@@ -14,8 +14,8 @@ if TYPE_CHECKING:
     from .data import TtlockBleOptionsData
 
 
-class TtlockBleOptionsFlow(OptionsFlow):
-    """Options flow for TTLock BLE."""
+class TtlockBleOptionsFlow(OptionsFlowWithReload):
+    """Options flow for TTLock BLE; a changed option reloads the entry."""
 
     async def async_step_init(
         self,
