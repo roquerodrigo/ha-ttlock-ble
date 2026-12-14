@@ -18,11 +18,13 @@ class TtlockBleIssuedCommand:
 
     The times are naive local ones, as the lock stamps its records, and
     bound the round trip: the lock executed the command somewhere between
-    them. `user_name` is `None` when no person was behind the call, as
-    for an automation.
+    them. `lock_time` samples the lock's own RTC immediately afterwards,
+    so records can be compared without assuming it agrees with HA time.
+    `user_name` is `None` when no person was behind the call.
     """
 
     command: TtlockBleLockCommand
     started_at: datetime
     confirmed_at: datetime
     user_name: str | None
+    lock_time: datetime | None = None

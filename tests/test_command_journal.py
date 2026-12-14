@@ -25,6 +25,7 @@ def _issued(
         started_at=STARTED_AT + offset,
         confirmed_at=CONFIRMED_AT + offset,
         user_name=user_name,
+        lock_time=CONFIRMED_AT + offset,
     )
 
 
@@ -39,16 +40,44 @@ def test_a_record_stamped_during_the_round_trip_is_of_that_command() -> None:
     assert found == _issued()
 
 
-def test_a_drifted_stamp_still_matches_within_the_tolerance() -> None:
+def test_a_drifted_clock_matches_its_own_timestamp() -> None:
+    journal = TtlockBleCommandJournal()
+    issued = _issued()
+    journal.note(MAC, issued)
+
+    assert journal.find(
+        MAC, TtlockBleLockCommand.UNLOCK, issued.lock_time - COMMAND_MATCH_TOLERANCE
+    )
+    assert journal.find(
+        MAC, TtlockBleLockCommand.UNLOCK, issued.lock_time + COMMAND_MATCH_TOLERANCE
+    )
+
+
+def test_an_official_app_unlock_near_ha_time_is_not_attributed() -> None:
     journal = TtlockBleCommandJournal()
     journal.note(MAC, _issued())
 
-    assert journal.find(
-        MAC, TtlockBleLockCommand.UNLOCK, STARTED_AT - COMMAND_MATCH_TOLERANCE
+    assert (
+        journal.find(
+            MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT + dt.timedelta(seconds=20)
+        )
+        is None
     )
-    assert journal.find(
-        MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT + COMMAND_MATCH_TOLERANCE
+
+
+def test_a_failed_clock_sample_never_guesses_attribution() -> None:
+    journal = TtlockBleCommandJournal()
+    journal.note(
+        MAC,
+        TtlockBleIssuedCommand(
+            command=TtlockBleLockCommand.UNLOCK,
+            started_at=STARTED_AT,
+            confirmed_at=CONFIRMED_AT,
+            user_name="Alice",
+        ),
     )
+
+    assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT) is None
 
 
 def test_a_stamp_outside_the_tolerance_matches_nothing() -> None:

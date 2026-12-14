@@ -365,13 +365,13 @@ class TtlockBleConnection:
                 return False
             return True
 
-    async def async_lock(self) -> None:
+    async def async_lock(self) -> datetime | None:
         """Send a LOCK command on the live connection (raises on failure)."""
-        await self._async_run_command("lock")
+        return await self._async_run_command("lock")
 
-    async def async_unlock(self) -> None:
+    async def async_unlock(self) -> datetime | None:
         """Send an UNLOCK command on the live connection (raises on failure)."""
-        await self._async_run_command("unlock")
+        return await self._async_run_command("unlock")
 
     async def async_set_lock_sound(self, *, enabled: bool) -> None:
         """Turn the lock's beep on or off (raises on failure)."""
@@ -456,7 +456,7 @@ class TtlockBleConnection:
                 )
         return new_entries
 
-    async def _async_run_command(self, action: str) -> None:
+    async def _async_run_command(self, action: str) -> datetime | None:
         """
         Acquire the lock, ensure connected, then run one command on it.
 
@@ -481,6 +481,16 @@ class TtlockBleConnection:
                     await client.unlock()
                 else:
                     await client.set_lock_sound(enabled=action == "sound_on")
+                if action in ("lock", "unlock"):
+                    try:
+                        return await client.get_lock_time()
+                    except Exception as exc:  # noqa: BLE001
+                        LOGGER.debug(
+                            "get_lock_time after %s failed for %s: %s",
+                            action,
+                            self._key.lockMac,
+                            exc,
+                        )
             except TTLockError:
                 await self._async_disconnect_locked()
                 raise
@@ -492,6 +502,7 @@ class TtlockBleConnection:
                 await self._async_disconnect_locked()
                 msg = f"Lock {self._key.lockMac} failed to {action}: {exc}"
                 raise TTLockError(msg) from exc
+            return None
 
     async def _async_ensure_connected_locked(self) -> TTLockClient | None:
         """

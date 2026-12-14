@@ -300,11 +300,12 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             self._set_in_flight(action)
             moving = False
             started_at = dt_util.now().replace(tzinfo=None)
+            lock_time = None
             try:
                 if action is TtlockBleLockCommand.LOCK:
-                    await self._connection.async_lock()
+                    lock_time = await self._connection.async_lock()
                 else:
-                    await self._connection.async_unlock()
+                    lock_time = await self._connection.async_unlock()
             except TTLockError as exc:
                 LOGGER.warning(
                     "BLE %s failed for %s: %s",
@@ -322,6 +323,7 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                         started_at=started_at,
                         confirmed_at=dt_util.now().replace(tzinfo=None),
                         user_name=user_name,
+                        lock_time=lock_time,
                     ),
                 )
                 self._attr_is_locked = action is TtlockBleLockCommand.LOCK
