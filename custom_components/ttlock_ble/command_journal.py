@@ -15,11 +15,9 @@ if TYPE_CHECKING:
 # Enough for every command whose record may still be unread.
 COMMAND_JOURNAL_WINDOW = 16
 
-# How far a record's stamp may fall outside the round trip of the command
-# it is matched to. The stamp comes from the lock's own clock, which is
-# only corrected once it has drifted by more than
-# `CLOCK_DRIFT_THRESHOLD_SECONDS`.
-COMMAND_MATCH_TOLERANCE = timedelta(seconds=60)
+# The command and operation record both use the lock's RTC. Allow a short
+# interval for the lock to file the event and answer the clock read.
+COMMAND_MATCH_TOLERANCE = timedelta(seconds=5)
 
 
 class TtlockBleCommandJournal:
@@ -32,6 +30,7 @@ class TtlockBleCommandJournal:
     can is that a command was sent at the moment the record is stamped.
 
     Kept in memory only: a record is read seconds after its command.
+    Without an RTC sample, no app record is attributed by proximity alone.
     """
 
     def __init__(self, window: int = COMMAND_JOURNAL_WINDOW) -> None:
@@ -56,12 +55,13 @@ class TtlockBleCommandJournal:
             issued
             for issued in self._commands.get(mac, ())
             if issued.command is command
-            and issued.started_at - COMMAND_MATCH_TOLERANCE
-            <= stamped_at
-            <= issued.confirmed_at + COMMAND_MATCH_TOLERANCE
+            and issued.lock_time is not None
+            and abs(issued.lock_time - stamped_at) <= COMMAND_MATCH_TOLERANCE
         ]
         return min(
             candidates,
-            key=lambda issued: abs(issued.confirmed_at - stamped_at),
+            key=lambda issued: abs(
+                (issued.lock_time or issued.confirmed_at) - stamped_at
+            ),
             default=None,
         )

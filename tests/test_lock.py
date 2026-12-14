@@ -1062,18 +1062,21 @@ async def test_a_confirmed_command_is_noted_with_the_user_who_asked(
     setup_integration,
     sample_virtual_key,
     hass_admin_user,
+    mock_ttlock_connection,
 ) -> None:
     from homeassistant.core import Context
     from homeassistant.util import dt as dt_util
 
     from custom_components.ttlock_ble.lock_command import TtlockBleLockCommand
 
+    lock_time = dt_util.now().replace(tzinfo=None)
+    mock_ttlock_connection.async_unlock.return_value = lock_time
     hass_admin_user.name = "Alice"
     await _unlock_as(hass, Context(user_id=hass_admin_user.id))
 
     now = dt_util.now().replace(tzinfo=None)
     issued = _journal(hass).find(
-        sample_virtual_key.lockMac, TtlockBleLockCommand.UNLOCK, now
+        sample_virtual_key.lockMac, TtlockBleLockCommand.UNLOCK, lock_time
     )
     assert issued is not None
     assert issued.user_name == "Alice"
@@ -1088,18 +1091,21 @@ async def test_a_command_with_no_user_is_noted_without_a_name(
     hass,
     setup_integration,
     sample_virtual_key,
+    mock_ttlock_connection,
 ) -> None:
     from homeassistant.core import Context
     from homeassistant.util import dt as dt_util
 
     from custom_components.ttlock_ble.lock_command import TtlockBleLockCommand
 
+    lock_time = dt_util.now().replace(tzinfo=None)
+    mock_ttlock_connection.async_unlock.return_value = lock_time
     await _unlock_as(hass, Context())
 
     issued = _journal(hass).find(
         sample_virtual_key.lockMac,
         TtlockBleLockCommand.UNLOCK,
-        dt_util.now().replace(tzinfo=None),
+        lock_time,
     )
     assert issued is not None
     assert issued.user_name is None

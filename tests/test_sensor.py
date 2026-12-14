@@ -675,6 +675,7 @@ def _note_unlock(hass, mac, user_name) -> None:
             started_at=stamped_at,
             confirmed_at=stamped_at,
             user_name=user_name,
+            lock_time=stamped_at,
         ),
     )
 
