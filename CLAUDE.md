@@ -21,14 +21,14 @@ Both gates mirror CI (`.github/workflows/ci.yml`). Skip this only when the chang
 
 The Home Assistant version is pinned in two places and **must be updated together**, otherwise CI, HACS and the test harness drift apart:
 
-1. `pyproject.toml` — the `dependency-groups.dev` list pins both `homeassistant==<X.Y.Z>` (runtime/CI lint + mypy) and `pytest-homeassistant-custom-component==<matching release>` (the test harness ships its own pinned `homeassistant`; the two pins must come from the same HA release, otherwise lint and tests resolve different cores).
-2. `hacs.json` — `"homeassistant": "<X.Y.Z>"` (minimum HA core enforced by HACS; may lag behind the dev-group pin).
+1. `pyproject.toml` — the `dependency-groups.dev` list pins both `homeassistant==<X.Y.Z>` (runtime/CI lint + mypy) and `pytest-homeassistant==<X.Y.Z>` (the test harness Home Assistant publishes itself, versioned with the core and pinning its own `homeassistant`; the two pins must be equal, otherwise lint and tests resolve different cores).
+2. `hacs.json` — `"homeassistant": "<X.Y.Z>"` (minimum HA core enforced by HACS; it follows the dev-group pin).
 
-Verify the pairing on PyPI before committing: the `requires_dist` of `pytest-homeassistant-custom-component` must list the same `homeassistant==<X.Y.Z>` you pinned in `pyproject.toml`. Run `uv sync` after bumping so `uv.lock` picks up the new pins.
+Run `uv sync --all-groups` after bumping so `uv.lock` picks up the new pins.
 
-`pytest`, `pytest-asyncio` and `pytest-cov` are not pinned directly: the harness pins them, so they move with it. Dependabot ignores both `homeassistant` and the harness.
+`pytest` and `pytest-asyncio` are not pinned directly: the harness pins them, so they move with it. `pytest-cov` does not come with the harness and is pinned in `pyproject.toml`. Dependabot ignores both `homeassistant` and the harness.
 
-The Bluetooth and USB stack in the dev group (`aiousbwatcher`, `bleak`, `bluetooth-adapters`, `dbus-fast`, `habluetooth`, `serialx`) is pinned by Home Assistant's own `bluetooth` and `usb` components, so Dependabot ignores it too (`.github/dependabot.yml`): a Home Assistant bump must move those pins to the versions the new release ships, or the suite runs against a stack Home Assistant never installs.
+The Bluetooth and USB stack in the dev group (`aiohasupervisor`, `aiousbwatcher`, `bleak`, `bluetooth-adapters`, `dbus-fast`, `habluetooth`, `serialx`) is pinned by Home Assistant's own `bluetooth`, `usb` and `hassio` components (`usb` imports `hassio`, whose `aiohasupervisor` no package in the dev group brings), so Dependabot ignores it too (`.github/dependabot.yml`): a Home Assistant bump must move those pins to the versions the new release ships, or the suite runs against a stack Home Assistant never installs.
 
 ## The `ttlock-ble` SDK pin
 

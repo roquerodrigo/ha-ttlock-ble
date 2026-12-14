@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 from ttlock_ble import CLOUD_APPS, CloudError
 
@@ -18,14 +18,14 @@ from custom_components.ttlock_ble.exceptions import (
 def _client(mock_cloud: MagicMock) -> TtlockBleApiClient:
     """Wrap the patched TTLockCloud instance in a fresh TtlockBleApiClient."""
     return TtlockBleApiClient(
-        httpx_client=MagicMock(spec=httpx.AsyncClient),
+        httpx_client=MagicMock(spec=httpx2.AsyncClient),
         cloud_app="dlock_xp",
     )
 
 
 @pytest.mark.parametrize("cloud_app", ["dlock_xp", "schlage_breeze"])
 def test_client_signs_in_as_the_selected_app(cloud_app: str) -> None:
-    httpx_client = MagicMock(spec=httpx.AsyncClient)
+    httpx_client = MagicMock(spec=httpx2.AsyncClient)
     with patch("custom_components.ttlock_ble.api.TTLockCloud") as cls:
         TtlockBleApiClient(httpx_client=httpx_client, cloud_app=cloud_app)
     cls.for_app.assert_called_once_with(CLOUD_APPS[cloud_app], client=httpx_client)
@@ -87,7 +87,7 @@ async def test_login_maps_other_cloud_error_to_auth(mock_cloud: MagicMock) -> No
 
 
 async def test_login_maps_httpx_error_to_communication(mock_cloud: MagicMock) -> None:
-    mock_cloud.login = AsyncMock(side_effect=httpx.ConnectError("no route"))
+    mock_cloud.login = AsyncMock(side_effect=httpx2.ConnectError("no route"))
     with pytest.raises(TtlockBleApiClientCommunicationError, match="Failed to reach"):
         await _client(mock_cloud).async_login("u", "p")
 
@@ -115,7 +115,7 @@ async def test_request_verification_code_httpx_error_becomes_communication(
     mock_cloud: MagicMock,
 ) -> None:
     mock_cloud.request_login_verification_code = AsyncMock(
-        side_effect=httpx.ReadTimeout("slow"),
+        side_effect=httpx2.ReadTimeout("slow"),
     )
     with pytest.raises(TtlockBleApiClientCommunicationError):
         await _client(mock_cloud).async_request_verification_code("x")
@@ -145,7 +145,9 @@ async def test_validate_new_device_rejected_code_becomes_auth(
 async def test_validate_new_device_httpx_error_becomes_communication(
     mock_cloud: MagicMock,
 ) -> None:
-    mock_cloud.validate_new_device = AsyncMock(side_effect=httpx.ConnectError("no dns"))
+    mock_cloud.validate_new_device = AsyncMock(
+        side_effect=httpx2.ConnectError("no dns")
+    )
     with pytest.raises(TtlockBleApiClientCommunicationError):
         await _client(mock_cloud).async_validate_new_device_and_login("u", "p", "1")
 
@@ -170,7 +172,7 @@ async def test_list_keys_expired_session_becomes_auth(mock_cloud: MagicMock) -> 
 async def test_list_keys_httpx_error_becomes_communication(
     mock_cloud: MagicMock,
 ) -> None:
-    mock_cloud.list_keys = AsyncMock(side_effect=httpx.ConnectError("x"))
+    mock_cloud.list_keys = AsyncMock(side_effect=httpx2.ConnectError("x"))
     with pytest.raises(TtlockBleApiClientCommunicationError):
         await _client(mock_cloud).async_list_keys()
 

@@ -102,12 +102,11 @@ async def test_no_switch_without_the_admin_passcode(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """CHECK_ADMIN needs it; an entity that can only ever fail is worse than none."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -128,11 +127,10 @@ async def test_no_switch_for_a_non_admin_key(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 

@@ -23,8 +23,6 @@ from custom_components.ttlock_ble.connection_quality import TtlockBleConnectionQ
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-pytest_plugins = "pytest_homeassistant_custom_component"
-
 
 @pytest.fixture(autouse=True)
 def expected_lingering_timers() -> bool:
@@ -66,14 +64,6 @@ def real_settle_window() -> Generator[float]:
     """
     with patch("custom_components.ttlock_ble.lock.COMMAND_SETTLE_SECONDS", 15.0):
         yield 15.0
-
-
-@pytest.fixture
-def enable_custom_integrations(hass, enable_bluetooth) -> None:
-    """Clear the custom-component cache and bring up the bluetooth stub."""
-    from homeassistant.loader import DATA_CUSTOM_COMPONENTS
-
-    hass.data.pop(DATA_CUSTOM_COMPONENTS, None)
 
 
 @pytest.fixture
@@ -196,12 +186,11 @@ def mock_ttlock_connection(sample_virtual_key: VirtualKey) -> Generator[MagicMoc
 async def setup_integration(
     hass,
     enable_bluetooth,
-    enable_custom_integrations,
     sample_stored_key,
     mock_cloud,
     mock_ttlock_connection,
 ):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 

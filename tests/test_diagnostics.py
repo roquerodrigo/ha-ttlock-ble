@@ -32,12 +32,11 @@ async def test_diagnostics_keeps_the_title_of_a_manual_entry(
     hass,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """A manual entry is titled with the lock alias, which is not sensitive."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 

@@ -108,11 +108,10 @@ async def test_lock_state_unlocked(
     sample_virtual_key,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -280,14 +279,13 @@ async def test_async_lock_sets_optimistic_state(
     sample_virtual_key,
     sample_stored_key,
     enable_bluetooth,
-    enable_custom_integrations,
     mock_cloud,
     mock_ttlock_connection,
 ) -> None:
     """After a successful lock command the entity reports `locked`."""
     from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN
     from homeassistant.components.lock import SERVICE_LOCK
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.ttlock_ble.const import DOMAIN
 
@@ -471,7 +469,7 @@ async def test_settle_timeout_resyncs_when_no_completion_push_arrives(
     from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN
     from homeassistant.components.lock import SERVICE_UNLOCK
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     mock_ttlock_connection.async_query_state = AsyncMock(return_value=None)
     state = hass.states.async_all("lock")[0]
@@ -505,7 +503,7 @@ async def test_settle_timeout_keeps_the_commanded_state_when_the_resync_fails(
     from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN
     from homeassistant.components.lock import SERVICE_UNLOCK
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
 
     mock_ttlock_connection.async_query_state = AsyncMock(return_value=None)
     state = hass.states.async_all("lock")[0]

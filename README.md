@@ -35,7 +35,7 @@ keys, and not at all if you enter the key yourself. Built on the
 
 ## Requirements
 
-- Home Assistant 2026.10.0 or newer.
+- Home Assistant 2026.12.2 or newer.
 - Bluetooth in Home Assistant within range of the lock: a local adapter or
   an ESPHome Bluetooth proxy.
 - A lock that works with the TTLock app or the Schlage Breeze app.
