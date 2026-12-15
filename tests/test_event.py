@@ -450,10 +450,8 @@ async def test_a_lock_sent_by_a_user_names_them_on_the_record(
         sample_virtual_key.lockMac,
         TtlockBleIssuedCommand(
             command=TtlockBleLockCommand.LOCK,
-            started_at=stamped_at,
-            confirmed_at=stamped_at,
-            user_name="Alice",
             lock_time=stamped_at,
+            user_name="Alice",
         ),
     )
     async_dispatcher_send(

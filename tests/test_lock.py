@@ -1082,7 +1082,7 @@ async def test_a_confirmed_command_is_noted_with_the_user_who_asked(
     )
     assert issued is not None
     assert issued.user_name == "Alice"
-    assert issued.started_at <= issued.confirmed_at <= now
+    assert issued.lock_time == lock_time
     assert (
         _journal(hass).find(sample_virtual_key.lockMac, TtlockBleLockCommand.LOCK, now)
         is None
@@ -1111,6 +1111,29 @@ async def test_a_command_with_no_user_is_noted_without_a_name(
     )
     assert issued is not None
     assert issued.user_name is None
+
+
+async def test_a_command_with_no_lock_clock_is_not_noted(
+    hass,
+    setup_integration,
+    sample_virtual_key,
+) -> None:
+    """Home Assistant's own time is too far off the lock's to name a record."""
+    from homeassistant.core import Context
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.ttlock_ble.lock_command import TtlockBleLockCommand
+
+    await _unlock_as(hass, Context())
+
+    assert (
+        _journal(hass).find(
+            sample_virtual_key.lockMac,
+            TtlockBleLockCommand.UNLOCK,
+            dt_util.now().replace(tzinfo=None),
+        )
+        is None
+    )
 
 
 async def test_a_refused_command_is_not_noted(

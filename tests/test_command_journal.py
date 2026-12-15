@@ -22,10 +22,8 @@ def _issued(
 ) -> TtlockBleIssuedCommand:
     return TtlockBleIssuedCommand(
         command=command,
-        started_at=STARTED_AT + offset,
-        confirmed_at=CONFIRMED_AT + offset,
-        user_name=user_name,
         lock_time=CONFIRMED_AT + offset,
+        user_name=user_name,
     )
 
 
@@ -63,21 +61,6 @@ def test_an_official_app_unlock_near_ha_time_is_not_attributed() -> None:
         )
         is None
     )
-
-
-def test_a_failed_clock_sample_never_guesses_attribution() -> None:
-    journal = TtlockBleCommandJournal()
-    journal.note(
-        MAC,
-        TtlockBleIssuedCommand(
-            command=TtlockBleLockCommand.UNLOCK,
-            started_at=STARTED_AT,
-            confirmed_at=CONFIRMED_AT,
-            user_name="Alice",
-        ),
-    )
-
-    assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT) is None
 
 
 def test_a_stamp_outside_the_tolerance_matches_nothing() -> None:

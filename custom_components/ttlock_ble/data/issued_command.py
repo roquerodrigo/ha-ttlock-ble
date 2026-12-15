@@ -16,15 +16,13 @@ class TtlockBleIssuedCommand:
     """
     One command the lock confirmed, and who asked Home Assistant for it.
 
-    The times are naive local ones, as the lock stamps its records, and
-    bound the round trip: the lock executed the command somewhere between
-    them. `lock_time` samples the lock's own RTC immediately afterwards,
-    so records can be compared without assuming it agrees with HA time.
-    `user_name` is `None` when no person was behind the call.
+    `lock_time` is the lock's own clock, read on the same session right
+    after the command: naive, like the stamps of its records, and
+    comparable to them whatever the clock's drift from Home Assistant's.
+    `user_name` is `None` when no person was behind the call, as for an
+    automation.
     """
 
     command: TtlockBleLockCommand
-    started_at: datetime
-    confirmed_at: datetime
+    lock_time: datetime
     user_name: str | None
-    lock_time: datetime | None = None
