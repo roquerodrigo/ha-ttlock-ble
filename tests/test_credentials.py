@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from unittest.mock import AsyncMock
 
+import pytest
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import format_mac
@@ -469,3 +470,105 @@ async def test_a_reload_keeps_learning_before_and_forgetting_after_the_event(
 
     assert _log_attributes(hass)["credential"] == "1•••56"
     assert _name_states(hass, "passcode_name") == {}
+
+
+@pytest.mark.parametrize("admin_passcode", ["999999", ""])
+async def test_manual_key_admin_features(
+    hass, enable_bluetooth, mock_cloud, mock_ttlock_connection, admin_passcode
+) -> None:
+    from custom_components.ttlock_ble.manual_key import TtlockBleManualKey
+
+    key = TtlockBleManualKey(hass).build(
+        {
+            "lock_mac": MAC,
+            "aes_key": "0123456789abcdef0123456789abcdef",
+            "unlock_key": "123456",
+            "admin_passcode": admin_passcode,
+            "lock_name": "Front door",
+            "protocol_type": 5,
+            "protocol_version": 3,
+            "scene": 2,
+            "group_id": 1,
+            "org_id": 1,
+        }
+    )
+    assert key.userType == ""
+    mock_ttlock_connection.key = key
+    mock_ttlock_connection.async_get_fingerprints = AsyncMock(
+        return_value=[_fingerprint(0x2A, 1)]
+    )
+    mock_ttlock_connection.async_get_cards = AsyncMock(return_value=[_card(42)])
+    mock_ttlock_connection.async_get_passcodes = AsyncMock(
+        return_value=[_passcode("123456")]
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={"keys": [key.to_dict()]}, unique_id=MAC
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(hass.states.async_all("lock")) == 1
+    assert len(hass.states.async_all("switch")) == bool(admin_passcode)
+    assert len(hass.states.async_all("button")) == bool(admin_passcode)
+
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    if admin_passcode:
+        assert _count_state(hass, "fingerprint_count") == "1"
+        assert _count_state(hass, "card_count") == "1"
+        assert _name_states(hass, "fingerprint_name") == {
+            "Front door Fingerprint 2752513": ""
+        }
+        assert _name_states(hass, "card_name") == {"Front door Card 42": ""}
+        assert _name_states(hass, "passcode_name") == {"Front door Passcode 1•••56": ""}
+        mock_ttlock_connection.async_get_lock_sound.assert_awaited()
+        button = hass.states.async_all("button")[0]
+        mock_ttlock_connection.async_get_cards.reset_mock()
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button.entity_id}, blocking=True
+        )
+        mock_ttlock_connection.async_get_cards.assert_awaited_once()
+        switch = hass.states.async_all("switch")[0]
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": switch.entity_id}, blocking=True
+        )
+        mock_ttlock_connection.async_set_lock_sound.assert_awaited_once_with(
+            enabled=True
+        )
+        await _set_name(hass, "Front door Card 42", "Alice")
+        await _reload_preserving_manual_credentials(hass, entry)
+    else:
+        assert _name_entries(hass, "fingerprint_count") == []
+        assert _name_entries(hass, "card_count") == []
+        assert hass.states.async_all("text") == []
+        mock_ttlock_connection.async_get_lock_sound.assert_not_awaited()
+        mock_ttlock_connection.async_get_fingerprints.assert_not_awaited()
+        mock_ttlock_connection.async_get_cards.assert_not_awaited()
+        mock_ttlock_connection.async_get_passcodes.assert_not_awaited()
+        assert not await entry.runtime_data.coordinator.async_refresh_credentials(MAC)
+        await _record(hass, LogOperate.KEYBOARD_PASSWORD_UNLOCK, password="123456")
+        assert _name_states(hass, "passcode_name") == {"Front door Passcode 1•••56": ""}
+
+    mock_cloud.login.assert_not_awaited()
+    mock_ttlock_connection.async_lock.assert_not_awaited()
+    mock_ttlock_connection.async_unlock.assert_not_awaited()
+
+
+async def _reload_preserving_manual_credentials(hass, entry) -> None:
+    """Reload without changing the manual key, entity IDs or credential names."""
+    entity_ids = {
+        item.entity_id
+        for item in er.async_get(hass).entities.values()
+        if item.config_entry_id == entry.entry_id
+    }
+    stored_key = dict(entry.data["keys"][0])
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _name_states(hass, "card_name") == {"Front door Card 42": "Alice"}
+    assert {
+        item.entity_id
+        for item in er.async_get(hass).entities.values()
+        if item.config_entry_id == entry.entry_id
+    } == entity_ids
+    assert entry.data["keys"][0] == stored_key
