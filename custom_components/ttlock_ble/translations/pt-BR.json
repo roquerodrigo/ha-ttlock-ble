@@ -32,7 +32,7 @@
       },
       "manual": {
         "title": "Inserir uma chave manualmente",
-        "description": "Para uma fechadura inicializada fora da nuvem TTLock. Informe os valores que a sua configuração local gerou; eles ficam guardados nesta entrada e são usados direto por Bluetooth, sem nenhuma conta envolvida. A chave AES aceita hex contínuo ou bytes separados. Os cinco números de protocolo formam o cabeçalho de quadro que a fechadura espera — os padrões servem para a maioria das fechaduras V3 e, se ela estiver ao alcance, os três primeiros são conferidos contra o que ela anuncia.",
+        "description": "Para uma fechadura inicializada fora da nuvem TTLock. Informe os valores que a sua configuração local gerou; eles ficam guardados nesta entrada e são usados direto por Bluetooth, sem nenhuma conta envolvida. A chave AES aceita hex contínuo ou bytes separados. Os cinco números de protocolo formam o cabeçalho de quadro que a fechadura espera. Os padrões servem para a maioria das fechaduras V3 e, se ela estiver ao alcance, os três primeiros são conferidos contra o que ela anuncia.",
         "data": {
           "lock_mac": "Endereço MAC da fechadura",
           "aes_key": "Chave AES",
