@@ -1302,6 +1302,7 @@ async def test_unlock_keeps_acknowledged_identity_without_an_extra_clock_read(
     moment = dt.datetime(2026, 12, 15, 10, 30, 45)  # noqa: DTZ001 -- lock RTC is local
     acknowledged = LockCommandResult(uid=1234, record_id=5678, lock_time=moment)
     mock_ttlock_client.unlock.return_value = acknowledged
+    mock_ttlock_client.get_lock_time = AsyncMock()
     conn = TtlockBleConnection(hass, sample_virtual_key)
     try:
         assert await conn.async_unlock() == moment

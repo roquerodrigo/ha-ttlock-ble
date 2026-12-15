@@ -145,6 +145,7 @@ def test_one_command_cannot_name_two_records() -> None:
 
 
 def test_named_code_is_resolved_only_for_its_matched_record() -> None:
+    from dataclasses import replace
     from unittest.mock import MagicMock
 
     from ttlock_ble import LogEntry, LogOperate
@@ -187,6 +188,9 @@ def test_named_code_is_resolved_only_for_its_matched_record() -> None:
         lock_battery=80,
         uid=1234,
     )
+    assert resolver.resolve(MAC, another).name is None
+    # Even a reused acknowledgement ID cannot name a second log row.
+    another = replace(another, record_id=1)
     assert resolver.resolve(MAC, another).name is None
 
 

@@ -82,6 +82,7 @@ class TtlockBleCommandJournal:
         command: TtlockBleLockCommand,
         uid: int | None,
         record_id: int | None,
+        record_number: int | None = None,
     ) -> TtlockBleIssuedCommand | None:
         """Match acknowledgement identity, without comparing nearby timestamps."""
         if record_id is None or uid is None:
@@ -93,4 +94,17 @@ class TtlockBleCommandJournal:
             and issued.uid == uid
             and issued.record_id == record_id
         ]
-        return candidates[0] if len(candidates) == 1 else None
+        if len(candidates) != 1:
+            return None
+        issued = candidates[0]
+        if record_number is not None:
+            matches = self._record_matches.setdefault(mac, {})
+            previous = matches.get(record_number)
+            if previous is issued:
+                return issued
+            if any(match is issued for match in matches.values()):
+                return None
+            matches[record_number] = issued
+            while len(matches) > self._window:
+                matches.pop(next(iter(matches)))
+        return issued
