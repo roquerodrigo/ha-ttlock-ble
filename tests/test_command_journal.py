@@ -142,3 +142,82 @@ def test_one_command_cannot_name_two_records() -> None:
     assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT, 1) is issued
     assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT, 1) is issued
     assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT, 2) is None
+
+
+def test_named_code_is_resolved_only_for_its_matched_record() -> None:
+    from unittest.mock import MagicMock
+
+    from ttlock_ble import LogEntry, LogOperate
+
+    from custom_components.ttlock_ble.credential_resolver import (
+        TtlockBleCredentialResolver,
+    )
+    from custom_components.ttlock_ble.data.known_credential import passcode_key
+
+    credentials = MagicMock()
+    credentials.name_of.return_value = "Guest"
+    journal = TtlockBleCommandJournal()
+    journal.note(
+        MAC,
+        TtlockBleIssuedCommand(
+            command=TtlockBleLockCommand.UNLOCK,
+            lock_time=CONFIRMED_AT,
+            user_name="Bridge",
+            uid=1234,
+            record_id=1,
+            passcode_key=passcode_key(MAC, "123456"),
+        ),
+    )
+    resolver = TtlockBleCredentialResolver(credentials, journal)
+    record = LogEntry(
+        record_number=1,
+        record_id=1,
+        record_type=LogOperate.MOBILE_UNLOCK,
+        operate_date=CONFIRMED_AT,
+        lock_battery=80,
+        uid=1234,
+    )
+    assert resolver.resolve(MAC, record).name == "Guest"
+    assert resolver.resolve(MAC, record).name == "Guest"
+    another = LogEntry(
+        record_number=2,
+        record_id=2,
+        record_type=LogOperate.MOBILE_UNLOCK,
+        operate_date=CONFIRMED_AT,
+        lock_battery=80,
+        uid=1234,
+    )
+    assert resolver.resolve(MAC, another).name is None
+
+
+def test_exact_record_identity_rejects_nearby_app_operations() -> None:
+    journal = TtlockBleCommandJournal()
+    issued = TtlockBleIssuedCommand(
+        command=TtlockBleLockCommand.UNLOCK,
+        lock_time=CONFIRMED_AT,
+        user_name="Alice",
+        uid=1234,
+        record_id=5678,
+    )
+    journal.note(MAC, issued)
+    assert journal.find_record(MAC, TtlockBleLockCommand.UNLOCK, 1234, 5678) is issued
+    assert journal.find_record(MAC, TtlockBleLockCommand.UNLOCK, 1234, 5679) is None
+    assert journal.find_record(MAC, TtlockBleLockCommand.UNLOCK, 4321, 5678) is None
+    assert journal.find_record(MAC, TtlockBleLockCommand.LOCK, 1234, 5678) is None
+    assert journal.find_record(MAC, TtlockBleLockCommand.UNLOCK, 1234, None) is None
+
+
+def test_ambiguous_acknowledgement_identity_names_nobody() -> None:
+    journal = TtlockBleCommandJournal()
+    for user in ("Alice", "Bob"):
+        journal.note(
+            MAC,
+            TtlockBleIssuedCommand(
+                command=TtlockBleLockCommand.UNLOCK,
+                lock_time=CONFIRMED_AT,
+                user_name=user,
+                uid=1234,
+                record_id=5678,
+            ),
+        )
+    assert journal.find_record(MAC, TtlockBleLockCommand.UNLOCK, 1234, 5678) is None

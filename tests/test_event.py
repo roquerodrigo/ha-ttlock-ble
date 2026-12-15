@@ -452,6 +452,8 @@ async def test_a_lock_sent_by_a_user_names_them_on_the_record(
             command=TtlockBleLockCommand.LOCK,
             lock_time=stamped_at,
             user_name="Alice",
+            uid=4242,
+            record_id=1,
         ),
     )
     async_dispatcher_send(
@@ -463,6 +465,7 @@ async def test_a_lock_sent_by_a_user_names_them_on_the_record(
             operate_date=stamped_at,
             lock_battery=80,
             uid=4242,
+            record_id=1,
         ),
     )
     await hass.async_block_till_done()

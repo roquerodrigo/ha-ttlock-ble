@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 
-from ttlock_ble import LockState, TTLockError
+from ttlock_ble import LockCommandResult, LockState, TTLockError
 
 from .connection import event_signal, state_signal
 from .const import DOMAIN, LOGGER
@@ -324,15 +324,21 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                 msg = f"Failed to {action} {self._key.lockMac}: {exc}"
                 raise HomeAssistantError(msg) from exc
             else:
-                # Without the lock's clock there is nothing precise enough to
-                # tell this command's record from an official-app one.
+                # Keep acknowledgement identity with the caller metadata.
+                # The clock alone is never sufficient to name a log record.
                 if lock_time is not None:
+                    result = self._connection.last_command_result
+                    identity = result if isinstance(result, LockCommandResult) else None
                     self._command_journal.note(
                         self._key.lockMac,
                         TtlockBleIssuedCommand(
                             command=action,
                             lock_time=lock_time,
                             user_name=user_name,
+                            uid=identity.uid if identity is not None else None,
+                            record_id=identity.record_id
+                            if identity is not None
+                            else None,
                             passcode_key=(
                                 passcode_key(self._key.lockMac, unlock_passcode)
                                 if unlock_passcode is not None

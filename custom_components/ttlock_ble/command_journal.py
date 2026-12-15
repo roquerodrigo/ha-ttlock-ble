@@ -25,12 +25,9 @@ class TtlockBleCommandJournal:
     """
     Recent commands sent to each lock, to tell their records from an app's.
 
-    The lock files a command from this integration under the same record
-    type and user id as one from the official app signed in to the same
-    account, so the record alone cannot say which of the two it was. What
-    can is that a command was sent at the moment the record is stamped.
-
-    Kept in memory only: a record is read seconds after its command.
+    Acknowledged UID and record ID identify a command's log record.
+    Record listeners use `find_record`; nearby clock stamps alone do not
+    establish a caller. The journal lasts only for this HA process.
     """
 
     def __init__(self, window: int = COMMAND_JOURNAL_WINDOW) -> None:
@@ -70,8 +67,6 @@ class TtlockBleCommandJournal:
         if record_number is None:
             return issued
         matches = self._record_matches.setdefault(mac, {})
-        if record_number in matches:
-            return matches[record_number]
         if any(previous is issued for previous in matches.values()):
             return None
         # Event and sensor listeners resolve the same record independently.
@@ -80,3 +75,22 @@ class TtlockBleCommandJournal:
         while len(matches) > self._window:
             matches.pop(next(iter(matches)))
         return issued
+
+    def find_record(
+        self,
+        mac: str,
+        command: TtlockBleLockCommand,
+        uid: int | None,
+        record_id: int | None,
+    ) -> TtlockBleIssuedCommand | None:
+        """Match acknowledgement identity, without comparing nearby timestamps."""
+        if record_id is None or uid is None:
+            return None
+        candidates = [
+            issued
+            for issued in self._commands.get(mac, ())
+            if issued.command is command
+            and issued.uid == uid
+            and issued.record_id == record_id
+        ]
+        return candidates[0] if len(candidates) == 1 else None

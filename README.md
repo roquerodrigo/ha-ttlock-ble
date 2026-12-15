@@ -207,9 +207,10 @@ a user named Alice pressed the button. If an unlock command supplies a
 passcode, TTLock BLE matches it to a known passcode and uses that passcode's
 name. This code is caller-supplied attribution metadata: Bluetooth unlock
 uses the configured eKey, and does not authenticate that keypad code.
-Log matching uses the lock clock and remains ambiguous when an official-app
-operation occurs within the matching window. Overlapping HA commands are
-not assigned a name, and a command can match only one log record.
+Log attribution matches the account UID and record ID returned in the successful
+Bluetooth acknowledgement. A nearby timestamp alone never assigns a name.
+Replies without record identity, or identities shared by multiple HA commands,
+do not assign a personal name to the log record.
 
 Last unlocked by shows the name when there is one. Otherwise it shows the
 number of the fingerprint or card, or the label of the passcode. Its

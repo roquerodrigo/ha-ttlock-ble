@@ -543,6 +543,7 @@ async def _record(hass, mac, record_type, *, minute=0, **fields) -> None:
         log_signal(mac),
         LogEntry(
             record_number=minute,
+            record_id=minute + 1,
             record_type=int(record_type),
             operate_date=dt.datetime(2026, 10, 28, 10, minute),  # noqa: DTZ001 — lock RTC is naive
             lock_battery=80,
@@ -674,6 +675,8 @@ def _note_unlock(hass, mac, user_name) -> None:
             command=TtlockBleLockCommand.UNLOCK,
             lock_time=stamped_at,
             user_name=user_name,
+            uid=4242,
+            record_id=1,
         ),
     )
 

@@ -1292,3 +1292,20 @@ async def test_a_reused_session_is_not_counted_again(
 
 def test_quality_signal_lowercases_mac() -> None:
     assert quality_signal("AA:BB:CC:DD:EE:FF") == "ttlock_ble_quality_aa:bb:cc:dd:ee:ff"
+
+
+async def test_unlock_keeps_acknowledged_identity_without_an_extra_clock_read(
+    hass, sample_virtual_key, mock_ble_resolver, mock_ttlock_client
+) -> None:
+    from ttlock_ble import LockCommandResult
+
+    moment = dt.datetime(2026, 12, 15, 10, 30, 45)  # noqa: DTZ001 -- lock RTC is local
+    acknowledged = LockCommandResult(uid=1234, record_id=5678, lock_time=moment)
+    mock_ttlock_client.unlock.return_value = acknowledged
+    conn = TtlockBleConnection(hass, sample_virtual_key)
+    try:
+        assert await conn.async_unlock() == moment
+        assert conn.last_command_result == acknowledged
+        mock_ttlock_client.get_lock_time.assert_not_awaited()
+    finally:
+        await conn.async_stop()

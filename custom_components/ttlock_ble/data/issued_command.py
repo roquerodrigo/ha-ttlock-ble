@@ -16,9 +16,9 @@ class TtlockBleIssuedCommand:
     """
     One command the lock confirmed, and who asked Home Assistant for it.
 
-    `lock_time` is the lock's own clock, read on the same session right
-    after the command: naive, like the stamps of its records, and
-    comparable to them whatever the clock's drift from Home Assistant's.
+    `uid` and `record_id` come from the successful command acknowledgement.
+    Missing identity never matches by timestamp alone. `lock_time` is the
+    acknowledged local clock, or a later clock read for short replies.
     `user_name` is `None` when no person was behind the call, as for an
     automation. `passcode_key` is a digest of a supplied unlock code, so a
     controller's named passcode can be resolved without retaining its code.
@@ -28,3 +28,6 @@ class TtlockBleIssuedCommand:
     lock_time: datetime
     user_name: str | None
     passcode_key: str | None = None
+
+    uid: int | None = None
+    record_id: int | None = None
