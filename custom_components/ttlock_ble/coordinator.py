@@ -281,7 +281,8 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         if mac not in self._connections or mac in self._state_probes:
             return
         if self._state_probe_attempts.get(mac, 0) >= STATE_PROBE_MAX_ATTEMPTS:
-            return
+            # A fresh advertisement starts another bounded recovery sequence.
+            self._state_probe_attempts.pop(mac, None)
         self._state_probe_attempts[mac] = self._state_probe_attempts.get(mac, 0) + 1
         self._state_probes[mac] = async_call_later(
             self.hass,

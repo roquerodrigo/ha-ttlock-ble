@@ -501,7 +501,7 @@ async def test_state_probe_retries_are_bounded(hass) -> None:
             MAC, _advertisement(unlocked=False, dormant=True)
         )
         await hass.async_block_till_done()
-        assert refresh.call_count == STATE_PROBE_MAX_ATTEMPTS
+        assert refresh.call_count == STATE_PROBE_MAX_ATTEMPTS + 1
 
         coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
         await hass.async_block_till_done()
