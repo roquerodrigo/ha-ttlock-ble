@@ -17,6 +17,7 @@ from ttlock_ble import LockState, TTLockError
 from .connection import event_signal, state_signal
 from .const import DOMAIN, LOGGER
 from .data import TtlockBleIssuedCommand
+from .data.known_credential import passcode_key
 from .entity import TtlockBleEntity
 from .lock_command import TtlockBleLockCommand
 
@@ -266,11 +267,21 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
         """Send LOCK over the persistent BLE connection."""
         await self._async_run_command(TtlockBleLockCommand.LOCK)
 
-    async def async_unlock(self, **kwargs: Any) -> None:  # noqa: ARG002
-        """Send UNLOCK over the persistent BLE connection."""
-        await self._async_run_command(TtlockBleLockCommand.UNLOCK)
+    async def async_unlock(self, **kwargs: Any) -> None:
+        """Send UNLOCK and retain a supplied passcode for record attribution."""
+        code = kwargs.get("code")
+        unlock_passcode = code if isinstance(code, str) and code.isdigit() else None
+        await self._async_run_command(
+            TtlockBleLockCommand.UNLOCK,
+            unlock_passcode=unlock_passcode,
+        )
 
-    async def _async_run_command(self, action: TtlockBleLockCommand) -> None:
+    async def _async_run_command(
+        self,
+        action: TtlockBleLockCommand,
+        *,
+        unlock_passcode: str | None = None,
+    ) -> None:
         """
         Dispatch the BLE command, optimistically update state, refresh.
 
@@ -322,6 +333,11 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                             command=action,
                             lock_time=lock_time,
                             user_name=user_name,
+                            passcode_key=(
+                                passcode_key(self._key.lockMac, unlock_passcode)
+                                if unlock_passcode is not None
+                                else None
+                            ),
                         ),
                     )
                 self._attr_is_locked = action is TtlockBleLockCommand.LOCK

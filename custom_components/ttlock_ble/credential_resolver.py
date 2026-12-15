@@ -109,8 +109,10 @@ class TtlockBleCredentialResolver:
 
     def _home_assistant_name_of(self, mac: str, record: LogEntry) -> str | None:
         """
-        Name Home Assistant, and the user behind it, for a command of its own.
+        Name a Home Assistant command from its matched journal entry.
 
+        A supplied, named passcode takes precedence over the HA caller because
+        some controllers do not provide a person as HA's user context.
         A record with a zeroed user id is from a key that has none, which
         only this integration uses; the official app sends its account's.
         """
@@ -118,6 +120,14 @@ class TtlockBleCredentialResolver:
         if command is None:
             return None
         issued = self._commands.find(mac, command, record.operate_date)
+        if issued is not None and issued.passcode_key is not None:
+            passcode_name = self._credentials.name_of(
+                mac,
+                TtlockBleCredentialType.PASSCODE,
+                issued.passcode_key,
+            )
+            if passcode_name is not None:
+                return passcode_name
         if issued is not None and issued.user_name is not None:
             return f"{issued.user_name} (via {HOME_ASSISTANT_NAME})"
         if issued is not None or record.uid == 0:

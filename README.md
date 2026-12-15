@@ -203,7 +203,9 @@ lock.
 Type a name into a fingerprint, card or passcode entity, and that name shows
 up in the Log events and in Last unlocked by. A lock or unlock sent from
 Home Assistant reads `Home Assistant`, or `Alice (via Home Assistant)` when
-a user named Alice pressed the button.
+a user named Alice pressed the button. If an unlock command supplies a
+passcode, TTLock BLE matches it to a known passcode and uses that passcode's
+name.
 
 Last unlocked by shows the name when there is one. Otherwise it shows the
 number of the fingerprint or card, or the label of the passcode. Its

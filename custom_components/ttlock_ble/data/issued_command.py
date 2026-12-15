@@ -20,9 +20,11 @@ class TtlockBleIssuedCommand:
     after the command: naive, like the stamps of its records, and
     comparable to them whatever the clock's drift from Home Assistant's.
     `user_name` is `None` when no person was behind the call, as for an
-    automation.
+    automation. `passcode_key` is a digest of a supplied unlock code, so a
+    controller's named passcode can be resolved without retaining its code.
     """
 
     command: TtlockBleLockCommand
     lock_time: datetime
     user_name: str | None
+    passcode_key: str | None = None
