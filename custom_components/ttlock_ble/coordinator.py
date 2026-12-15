@@ -502,12 +502,19 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
 
     async def _async_align_clock(self, connection: TtlockBleConnection) -> None:
         """
-        Compare the lock's clock on an existing BLE session when due.
+        Compare the lock's clock against local time, and correct a drifted one.
 
-        Every operation record uses this RTC without an offset, so a
-        drifted clock files door events at the wrong local time. The
-        comparison rides a session another read opened rather than
-        waking the lock solely for a diagnostic.
+        Rides on a session another read just opened, like the hardware
+        description does, and runs at most once a day per lock: the
+        answer moves by seconds a day, and a lock only grants a session
+        while it is awake. A correction that could not be confirmed is
+        retried after `CLOCK_RETRY_INTERVAL_SECONDS` instead.
+
+        The comparison is what makes the lock's operation-log records
+        trustworthy. Every record is stamped from this clock, with no
+        offset attached, and Home Assistant reads those stamps as local
+        time - so a lock whose clock has wandered files the door events
+        of a whole day at the wrong hour.
         """
         mac = connection.key.lockMac
         if mac in self._clock_checks or not self._async_clock_check_due(mac):
@@ -520,11 +527,18 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
 
     async def _async_check_clock(self, connection: TtlockBleConnection) -> None:
         """
-        Measure drift and use readback solely to choose the next interval.
+        Measure the drift, and write local time back when it is too large.
 
-        The write gets a fresh local reference because reusing the time
-        sampled before the BLE read would put the lock behind. Only a key
-        with an admin passcode can write it; all keys can measure drift.
+        The write takes a fresh reference rather than reusing the one the
+        comparison used: that one is already a round trip old by now, and
+        writing it would put the lock behind by exactly the delay the
+        check was measuring. The clock is read back afterwards only to
+        decide whether a retry is pending; the drift kept is the one
+        measured before the correction.
+
+        Only a key carrying an admin password can write - the firmware
+        gates it behind CHECK_ADMIN. A lock read through a key without
+        one still gets its drift reported.
         """
         drift = await self._async_read_clock_drift(connection)
         if drift is None:
@@ -574,7 +588,13 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
     async def _async_read_clock_drift(
         self, connection: TtlockBleConnection
     ) -> float | None:
-        """Use the read midpoint so BLE round-trip delay is not counted as drift."""
+        """
+        Read how far the lock's clock is off local time, in seconds.
+
+        The reference is the midpoint of the read, not its start: the
+        round trip takes seconds over BLE, and charging all of that to
+        the lock would report a healthy clock as drifted.
+        """
         before = dt_util.now()
         lock_time = await connection.async_get_lock_time()
         if lock_time is None:

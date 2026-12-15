@@ -754,7 +754,11 @@ async def test_a_drifted_clock_is_corrected_and_read_back(hass) -> None:
     await coordinator._async_update_data()
 
     conn.async_calibrate_time.assert_awaited_once()
-    assert conn.async_calibrate_time.await_args.args[0].tzinfo is None
+    written = conn.async_calibrate_time.await_args.args[0]
+    assert written.tzinfo is None
+    # Written from a reference taken at the write, not the stale one the
+    # comparison used - reusing that would put the lock a round trip behind.
+    assert abs((written - dt_util.now().replace(tzinfo=None)).total_seconds()) < 5
     assert conn.async_get_lock_time.await_count == 2
     sync = coordinator.async_clock_sync(MAC)
     assert sync is not None
