@@ -10,7 +10,7 @@ client stays with the caller.
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import httpx2
 
@@ -25,8 +25,6 @@ from .exceptions import (
 )
 
 if TYPE_CHECKING:
-    import httpx
-
     from ttlock_ble import VirtualKey
 
 
@@ -35,11 +33,9 @@ class TtlockBleApiClient:
 
     def __init__(self, *, httpx_client: httpx2.AsyncClient, cloud_app: str) -> None:
         """Bind to an HA-managed `httpx2.AsyncClient`, signing in as `cloud_app`."""
-        # The SDK annotates the httpx client; it only calls `post` on it, which
-        # httpx2, the client Home Assistant hands out, offers unchanged.
         self._cloud = TTLockCloud.for_app(
             CLOUD_APPS[cloud_app],
-            client=cast("httpx.AsyncClient", httpx_client),
+            client=httpx_client,
         )
 
     async def async_login(self, username: str, password: str) -> None:

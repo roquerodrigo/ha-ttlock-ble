@@ -178,8 +178,8 @@ def test_named_code_is_resolved_only_for_its_matched_record() -> None:
         lock_battery=80,
         uid=1234,
     )
-    assert resolver.resolve(MAC, record).name == "Guest"
-    assert resolver.resolve(MAC, record).name == "Guest"
+    assert resolver.resolve(MAC, record).name == "Guest (via Home Assistant)"
+    assert resolver.resolve(MAC, record).name == "Guest (via Home Assistant)"
     another = LogEntry(
         record_number=2,
         record_id=2,

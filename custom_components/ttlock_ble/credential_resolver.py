@@ -113,8 +113,8 @@ class TtlockBleCredentialResolver:
 
         A supplied, named passcode takes precedence over the HA caller because
         some controllers do not provide a person as HA's user context.
-        A record with a zeroed user id is from a key that has none, which
-        only this integration uses; the official app sends its account's.
+        UID zero preserves the historical generic Home Assistant fallback.
+        It never identifies a person and is not proof of the calling app.
         """
         command = BLE_APP_RECORD_COMMANDS.get(record.record_type)
         if command is None:
@@ -129,7 +129,7 @@ class TtlockBleCredentialResolver:
                 issued.passcode_key,
             )
             if passcode_name is not None:
-                return passcode_name
+                return f"{passcode_name} (via {HOME_ASSISTANT_NAME})"
         if issued is not None and issued.user_name is not None:
             return f"{issued.user_name} (via {HOME_ASSISTANT_NAME})"
         if issued is not None or record.uid == 0:

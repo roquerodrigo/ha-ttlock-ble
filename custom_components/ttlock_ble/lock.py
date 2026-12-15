@@ -269,18 +269,23 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
 
     async def async_unlock(self, **kwargs: Any) -> None:
         """Send UNLOCK and retain a supplied passcode for record attribution."""
-        code = kwargs.get("code")
-        unlock_passcode = code if isinstance(code, str) and code.isdigit() else None
+        code = kwargs.pop("code", None)
+        digest = (
+            passcode_key(self._key.lockMac, code)
+            if isinstance(code, str) and code.isascii() and code.isdigit()
+            else None
+        )
+        del code
         await self._async_run_command(
             TtlockBleLockCommand.UNLOCK,
-            unlock_passcode=unlock_passcode,
+            passcode_digest=digest,
         )
 
     async def _async_run_command(
         self,
         action: TtlockBleLockCommand,
         *,
-        unlock_passcode: str | None = None,
+        passcode_digest: str | None = None,
     ) -> None:
         """
         Dispatch the BLE command, optimistically update state, refresh.
@@ -339,11 +344,7 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                             record_id=identity.record_id
                             if identity is not None
                             else None,
-                            passcode_key=(
-                                passcode_key(self._key.lockMac, unlock_passcode)
-                                if unlock_passcode is not None
-                                else None
-                            ),
+                            passcode_key=passcode_digest,
                         ),
                     )
                 self._attr_is_locked = action is TtlockBleLockCommand.LOCK

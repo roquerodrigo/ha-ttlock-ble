@@ -201,21 +201,43 @@ lock.
 ### Who unlocked
 
 Type a name into a fingerprint, card or passcode entity, and that name shows
-up in the Log events and in Last unlocked by. A lock or unlock sent from
-Home Assistant reads `Home Assistant`, or `Alice (via Home Assistant)` when
-a user named Alice pressed the button. If an unlock command supplies a
-passcode, TTLock BLE matches it to a known passcode and uses that passcode's
-name. This code is caller-supplied attribution metadata: Bluetooth unlock
-uses the configured eKey, and does not authenticate that keypad code.
-Log attribution matches the account UID and record ID returned in the successful
-Bluetooth acknowledgement. A nearby timestamp alone never assigns a name.
-Replies without record identity, or identities shared by multiple HA commands,
-do not assign a personal name to the log record.
+up in the Log events and in Last unlocked by. A keypad record uses the
+credential name directly. A confirmed Home Assistant command uses
+`Alice (via Home Assistant)` for its named passcode or authenticated HA user.
+Its record remains an app operation; supplying a code does not make it a
+keypad operation.
 
-Last unlocked by shows the name when there is one. Otherwise it shows the
-number of the fingerprint or card, or the label of the passcode. Its
-attributes are `credential_type`, `credential` and `unlocked_at`. It keeps
-its value across restarts.
+Any caller of the standard `lock.unlock` action can supply a numeric `code`.
+TTLock BLE derives its digest and looks up an existing named TTLock BLE
+passcode. The configured eKey authenticates the Bluetooth command; the
+supplied code is attribution metadata and is not validated by the lock as
+a keypad PIN. Matter Hub's stored user name is not transferred through this
+action. A bridge that supplies a verified PIN uses the matching name from
+TTLock BLE's passcode list. No Google or Matter source is inferred from it.
+
+Log attribution requires the UID and record ID from the successful Bluetooth
+acknowledgement to identify a single issued command and log row. A nearby
+timestamp alone never assigns a person. The event and sensor share the same
+match, but a different log row cannot reuse it.
+
+| Situation | Last unlocked by / event credential name |
+| --- | --- |
+| Exact acknowledgement match and a named supplied passcode | `Name (via Home Assistant)` |
+| Exact match, no named code, authenticated HA user known | `HA user (via Home Assistant)` |
+| Exact match, no named code or HA user | `Home Assistant` |
+| Missing, ambiguous or reused acknowledgement identity | No personal name; `unknown` sensor and no event credential name for an ordinary app UID |
+| UID zero on a recognized BLE app record | Generic `Home Assistant`, preserving the existing fallback |
+| Keypad, card or fingerprint record | Its own credential name or identifier, independently of HA command attribution |
+
+An unattributed app record replaces an earlier personal sensor value, so a
+previous person's name is not left on an unrelated unlock. PIN values never
+enter the command journal, credential storage, event attributes, sensor state,
+integration logs or integration diagnostics. The journal keeps only a digest;
+the digest helper does not cache raw PIN arguments. Home Assistant or a calling
+bridge may separately retain or log the service payload under its own settings.
+
+Last unlocked by keeps its value across restarts. Its attributes are
+`credential_type`, `credential` and `unlocked_at`.
 
 ## Events
 
