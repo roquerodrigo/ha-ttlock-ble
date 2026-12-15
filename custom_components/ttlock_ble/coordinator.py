@@ -69,6 +69,8 @@ LOG_RETRY_COOLDOWN_SECONDS = 300.0
 # nothing has reported yet. Long enough that a lock which keeps refusing
 # is not connected to on every advertisement it sends.
 STATE_PROBE_COOLDOWN_SECONDS = 300.0
+# A missing state after startup gets only a few spaced connection attempts.
+STATE_PROBE_MAX_ATTEMPTS = 3
 
 # How long between comparisons of a lock's clock against local time. The
 # lock has no NTP and drifts by seconds a day, so checking more often
@@ -136,6 +138,7 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         self._records_pending: dict[str, bool] = {}
         self._log_retries: dict[str, CALLBACK_TYPE] = {}
         self._state_probes: dict[str, CALLBACK_TYPE] = {}
+        self._state_probe_attempts: dict[str, int] = {}
 
     async def async_shutdown(self) -> None:
         """
@@ -156,6 +159,7 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         for cancel in self._state_probes.values():
             cancel()
         self._state_probes.clear()
+        self._state_probe_attempts.clear()
         await super().async_shutdown()
 
     @property
@@ -261,21 +265,24 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
 
         An advertisement carries the bolt position only while the lock is
         awake; a dormant one clears that bit along with the radio. A lock
-        that has not been awake since Home Assistant started therefore
-        has no position anyone can state, and nothing else will produce
-        one until someone touches the door.
+        that has not advertised a position or answered a read since Home
+        Assistant started can remain unknown until a later advertisement
+        or one of the spaced BLE reads succeeds.
 
         Being heard at all is the useful signal here: it means the lock
         is in range, which is the one moment a connect is worth trying.
-        The attempt is rate-limited because it is worth trying, not worth
-        repeating — a dormant lock takes several connects to answer, and
-        this must not turn every advertisement into one.
+        Repeated identical advertisements may not reach this callback, so
+        the cooldown itself schedules another attempt. The total is capped
+        to avoid polling a dormant lock indefinitely.
         """
         if self.async_has_state(mac):
             self._async_cancel_state_probe(mac)
             return
         if mac not in self._connections or mac in self._state_probes:
             return
+        if self._state_probe_attempts.get(mac, 0) >= STATE_PROBE_MAX_ATTEMPTS:
+            return
+        self._state_probe_attempts[mac] = self._state_probe_attempts.get(mac, 0) + 1
         self._state_probes[mac] = async_call_later(
             self.hass,
             STATE_PROBE_COOLDOWN_SECONDS,
@@ -290,8 +297,19 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
 
     @callback
     def _async_clear_state_probe(self, mac: str, _now: datetime) -> None:
-        """Let the next advertisement try again."""
+        """Retry an unknown position without waiting for another advertisement."""
         self._state_probes.pop(mac, None)
+        if self.async_has_state(mac):
+            self._async_cancel_state_probe(mac)
+            return
+        if self._state_probe_attempts.get(mac, 0) < STATE_PROBE_MAX_ATTEMPTS:
+            self.async_note_lock_seen(mac)
+            return
+        LOGGER.debug(
+            "Stopped probing %s for a bolt position after %s attempts",
+            mac,
+            STATE_PROBE_MAX_ATTEMPTS,
+        )
 
     @callback
     def _async_cancel_state_probe(self, mac: str) -> None:
@@ -299,6 +317,7 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         cancel = self._state_probes.pop(mac, None)
         if cancel is not None:
             cancel()
+        self._state_probe_attempts.pop(mac, None)
 
     @callback
     def _async_sync_operation_log(

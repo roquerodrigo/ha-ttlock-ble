@@ -445,7 +445,7 @@ async def test_the_read_is_not_repeated_on_every_advertisement(hass) -> None:
     refresh.assert_called_once()
 
 
-async def test_the_read_is_tried_again_after_the_cooldown(hass) -> None:
+async def test_the_probe_retries_without_a_new_advertisement(hass) -> None:
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
@@ -465,11 +465,47 @@ async def test_the_read_is_tried_again_after_the_cooldown(hass) -> None:
             dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
         )
         await hass.async_block_till_done()
+    assert refresh.call_count == 2
+
+
+async def test_state_probe_retries_are_bounded(hass) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import (
+        STATE_PROBE_COOLDOWN_SECONDS,
+        STATE_PROBE_MAX_ATTEMPTS,
+    )
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True)
         )
         await hass.async_block_till_done()
-    assert refresh.call_count == 2
+
+        for _ in range(STATE_PROBE_MAX_ATTEMPTS):
+            async_fire_time_changed(
+                hass,
+                dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+            )
+            await hass.async_block_till_done()
+
+        assert refresh.call_count == STATE_PROBE_MAX_ATTEMPTS
+        assert MAC not in coordinator._state_probes
+
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=False, dormant=True)
+        )
+        await hass.async_block_till_done()
+        assert refresh.call_count == STATE_PROBE_MAX_ATTEMPTS
+
+        coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+        await hass.async_block_till_done()
+        assert MAC not in coordinator._state_probe_attempts
 
 
 async def test_a_known_position_stops_the_reads(hass) -> None:
@@ -683,6 +719,7 @@ async def test_shutdown_cancels_the_pending_state_probe(hass) -> None:
     await coordinator.async_shutdown()
 
     assert coordinator._state_probes == {}
+    assert coordinator._state_probe_attempts == {}
 
 
 async def test_a_cancelled_retry_never_fires_again(hass) -> None:
