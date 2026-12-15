@@ -106,7 +106,7 @@ added with its key. Each lock is added on its own.
 | Lock MAC address          | In the form `AA:BB:CC:DD:EE:FF`                               |                    |
 | AES key                   | 16 bytes of hex, continuous or separated (`2c,3d,...`)        |                    |
 | Unlock key                | Digits, as your setup tool produced them                      |                    |
-| Admin passcode (optional) | Digits. Lets Home Assistant correct the lock's clock          |                    |
+| Admin passcode (optional) | Digits. Enables admin features and clock correction          |                    |
 | Name (optional)           | A name for the lock                                           | `TTLock` + the MAC |
 | Protocol type             | Part of the header the lock expects, from 0 to 255            | 5                  |
 | Protocol version          | Part of the header the lock expects, from 0 to 255            | 3                  |
@@ -119,6 +119,14 @@ address, the name, the protocol type, the protocol version and the scene are
 already filled in, so only the keys are left to type. If the lock is in range
 when you submit, Home Assistant checks the protocol type, version and scene
 against what the lock broadcasts.
+
+With a valid admin passcode, a manually entered key also gets the sound
+switch, Refresh credentials button, enrolled fingerprint and card counts,
+and names for the credentials read from the lock. No cloud account is
+required. Without it, these admin features stay hidden; lock/unlock and
+credentials learned from operation records remain available. The lock
+verifies the supplied credentials when Home Assistant requests an admin
+operation.
 
 To correct any value later, open the integration and select
 **Reconfigure**.

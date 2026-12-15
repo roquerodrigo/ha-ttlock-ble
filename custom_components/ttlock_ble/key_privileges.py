@@ -12,12 +12,12 @@ def can_administer(key: VirtualKey) -> bool:
     """
     Report whether `key` may read or change lock settings at all.
 
-    The firmware gates settings behind CHECK_ADMIN, which needs both an
-    admin key and the admin passcode that authorises it. A key obtained
-    outside a TTLock account often carries no passcode, and a request
-    that can only ever fail is not worth a BLE round trip.
+    The SDK authorizes settings with the numeric admin password. Manual
+    keys have no cloud userType, so missing role metadata must not hide
+    these features. Keep an explicit non-admin cloud role restricted;
+    the lock still verifies the credentials during the BLE handshake.
     """
-    return key.is_admin() and bool(key.adminPs)
+    return key.adminPs.isdigit() and (not key.userType or key.is_admin())
 
 
 def may_hold(key: VirtualKey, feature: LockFeature) -> bool:
