@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.13.2](https://github.com/roquerodrigo/ha-ttlock-ble/compare/v3.13.1...v3.13.2) (2026-12-15)
+
+Requires Home Assistant 2026.12.2, fixes cloud error handling on that version, and makes clock correction and record attribution more reliable.
+
+### Breaking changes
+
+- Home Assistant 2026.12.2 or newer is now required; older versions are no longer supported. ([#191](https://github.com/roquerodrigo/ha-ttlock-ble/pull/191))
+
+### Bug fixes
+
+- On Home Assistant 2026.12, a TTLock cloud request that could not reach the server now shows the "cannot connect" error in the config flow instead of failing unexpectedly. ([#191](https://github.com/roquerodrigo/ha-ttlock-ble/pull/191))
+- Removed Home Assistant deprecation warnings about the lock device's hardware and firmware versions, which would have stopped working in Home Assistant 2027.12. ([#191](https://github.com/roquerodrigo/ha-ttlock-ble/pull/191))
+- Reauthenticating or reconfiguring the integration no longer triggers a deprecation warning when the entry reloads; changing options still reloads the entry. ([#191](https://github.com/roquerodrigo/ha-ttlock-ble/pull/191))
+- The lock clock correction is now read back to confirm it, and a failed or unverified correction is retried on a later connection after five minutes instead of waiting a day. ([#187](https://github.com/roquerodrigo/ha-ttlock-ble/pull/187))
+- Operations made with the official app shortly before or after a Home Assistant command are no longer wrongly attributed to Home Assistant, because records are now matched against the lock's own clock. ([#188](https://github.com/roquerodrigo/ha-ttlock-ble/pull/188))
+
 ## [3.13.1](https://github.com/roquerodrigo/ha-ttlock-ble/compare/v3.13.0...v3.13.1) (2026-11-30)
 
 ### Bug fixes
