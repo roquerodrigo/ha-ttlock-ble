@@ -208,6 +208,12 @@
   "exceptions": {
     "credentials_not_read": {
       "message": "Não foi possível ler as credenciais de {lock}. Verifique se a fechadura está ao alcance e tente novamente."
+    },
+    "source_contains_code": {
+      "message": "O nome da origem não pode conter o código de abertura."
+    },
+    "source_invalid": {
+      "message": "O nome da origem deve conter de 1 a 64 caracteres imprimíveis, sem marcação ou caracteres de controle."
     }
   },
   "selector": {
@@ -233,6 +239,22 @@
       "face": "Reconhecimento facial",
       "palm_vein": "Veias da palma",
       "qr_code": "Código QR"
+    }
+  },
+  "services": {
+    "unlock_with_source": {
+      "name": "Destrancar com origem",
+      "description": "Destranca uma entidade TTLock BLE usando um código para identificar o nome e uma origem verificada pela integração chamadora.",
+      "fields": {
+        "code": {
+          "name": "Código",
+          "description": "Código opcional correspondente a uma senha nomeada no TTLock BLE. A eKey autentica o comando Bluetooth."
+        },
+        "source": {
+          "name": "Origem",
+          "description": "Nome público opcional do controlador, de 1 a 64 caracteres imprimíveis sem marcação. Informe um nome verificado, não credenciais. Omita para usar Home Assistant."
+        }
+      }
     }
   }
 }

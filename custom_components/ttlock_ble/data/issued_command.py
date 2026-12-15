@@ -22,6 +22,8 @@ class TtlockBleIssuedCommand:
     `user_name` is `None` when no person was behind the call, as for an
     automation. `passcode_key` is a digest of a supplied unlock code, so a
     controller's named passcode can be resolved without retaining its code.
+    `source` is an optional validated public label supplied by the caller;
+    `None` means the normal Home Assistant action, not a remote identity.
     """
 
     command: TtlockBleLockCommand
@@ -31,3 +33,5 @@ class TtlockBleIssuedCommand:
 
     uid: int | None = None
     record_id: int | None = None
+
+    source: str | None = None

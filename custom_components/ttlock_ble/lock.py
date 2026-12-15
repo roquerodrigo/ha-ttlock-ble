@@ -6,14 +6,19 @@ import asyncio
 import time
 from typing import TYPE_CHECKING, Any
 
+import probatio
+from homeassistant.components.lock import DOMAIN as LOCK_DOMAIN
 from homeassistant.components.lock import LockEntity
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.service import async_register_platform_entity_service
 
 from ttlock_ble import LockCommandResult, LockState, TTLockError
 
+from .command_source import validate_source_label
 from .connection import event_signal, state_signal
 from .const import DOMAIN, LOGGER
 from .data import TtlockBleIssuedCommand
@@ -49,12 +54,24 @@ LOG_FETCH_DELAY_SECONDS = 5.0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,  # noqa: ARG001
+    hass: HomeAssistant,
     entry: TtlockBleConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Create one lock entity per known `VirtualKey`."""
     data = entry.runtime_data
+    if not hass.services.has_service(DOMAIN, "unlock_with_source"):
+        async_register_platform_entity_service(
+            hass,
+            DOMAIN,
+            "unlock_with_source",
+            entity_domain=LOCK_DOMAIN,
+            schema={
+                probatio.Optional("code"): cv.string,
+                probatio.Optional("source"): probatio.All(str, validate_source_label),
+            },
+            func="async_unlock_with_source",
+        )
     async_add_entities(
         TtlockBleLock(
             data.coordinator,
@@ -268,24 +285,43 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
         await self._async_run_command(TtlockBleLockCommand.LOCK)
 
     async def async_unlock(self, **kwargs: Any) -> None:
-        """Send UNLOCK and retain a supplied passcode for record attribution."""
+        """Unlock through the standard HA action with Home Assistant as its source."""
         code = kwargs.pop("code", None)
-        digest = (
-            passcode_key(self._key.lockMac, code)
-            if isinstance(code, str) and code.isascii() and code.isdigit()
-            else None
-        )
+        digest = self._passcode_digest(code if isinstance(code, str) else None)
         del code
         await self._async_run_command(
             TtlockBleLockCommand.UNLOCK,
             passcode_digest=digest,
         )
 
+    async def async_unlock_with_source(
+        self, source: str | None = None, code: str | None = None
+    ) -> None:
+        """Unlock with a public source label supplied by an authenticated caller."""
+        origin = validate_source_label(source) if source is not None else None
+        if origin is not None and code and code in origin:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="source_contains_code"
+            )
+        digest = self._passcode_digest(code)
+        del code
+        await self._async_run_command(
+            TtlockBleLockCommand.UNLOCK,
+            passcode_digest=digest,
+            source=origin,
+        )
+
+    def _passcode_digest(self, code: str | None) -> str | None:
+        if code is None or not code.isascii() or not code.isdigit():
+            return None
+        return passcode_key(self._key.lockMac, code)
+
     async def _async_run_command(
         self,
         action: TtlockBleLockCommand,
         *,
         passcode_digest: str | None = None,
+        source: str | None = None,
     ) -> None:
         """
         Dispatch the BLE command, optimistically update state, refresh.
@@ -345,6 +381,7 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                             if identity is not None
                             else None,
                             passcode_key=passcode_digest,
+                            source=source,
                         ),
                     )
                 self._attr_is_locked = action is TtlockBleLockCommand.LOCK

@@ -208,6 +208,12 @@
   "exceptions": {
     "credentials_not_read": {
       "message": "Could not read the credentials of {lock}. Make sure the lock is in range and try again."
+    },
+    "source_contains_code": {
+      "message": "The source label must not contain the unlock code."
+    },
+    "source_invalid": {
+      "message": "The source label must contain 1-64 printable characters without markup or control characters."
     }
   },
   "selector": {
@@ -233,6 +239,22 @@
       "face": "Face Recognition",
       "palm_vein": "Palm Vein",
       "qr_code": "QR Code"
+    }
+  },
+  "services": {
+    "unlock_with_source": {
+      "name": "Unlock with source",
+      "description": "Unlocks a TTLock BLE entity using a code for name lookup and a controller source verified by the calling integration.",
+      "fields": {
+        "code": {
+          "name": "Code",
+          "description": "Optional code matching a named TTLock BLE passcode. The eKey authenticates the Bluetooth command."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Optional public controller label, 1-64 printable characters without markup. Supply a verified label, not credentials. Omit to use Home Assistant."
+        }
+      }
     }
   }
 }

@@ -219,7 +219,7 @@ passcode. The configured eKey authenticates the Bluetooth command; the
 supplied code is attribution metadata and is not validated by the lock as
 a keypad PIN. Matter Hub's stored user name is not transferred through this
 action. A bridge that supplies a verified PIN uses the matching name from
-TTLock BLE's passcode list. No Google or Matter source is inferred from it.
+TTLock BLE's passcode list. No controller source is inferred from the PIN.
 
 Log attribution requires the UID and record ID from the successful Bluetooth
 acknowledgement to identify a single issued command and log row. A nearby
@@ -245,6 +245,46 @@ bridge may separately retain or log the service payload under its own settings.
 
 Last unlocked by keeps its value across restarts. Its attributes are
 `credential_type`, `credential` and `unlocked_at`.
+
+### Caller-supplied source labels
+
+An authenticated integration, automation or other HA caller can use
+`ttlock_ble.unlock_with_source` to supply an optional public `source` label
+alongside the optional `code`. This action is generic: it has no controller
+or bridge whitelist and performs no Matter-specific lookup.
+
+```yaml
+action: ttlock_ble.unlock_with_source
+target:
+  entity_id: lock.front_door
+data:
+  code: "<verified PIN>"
+  source: "Custom Controller Δ"
+```
+
+A named matching code produces `Name (via Custom Controller Δ)` in the event
+and Last unlocked by, only for the log row matched to that successful
+acknowledgement. A caller can likewise supply `Google` as a display label;
+it is not a special integration value. Labels are case-preserving strings
+of 1-64 printable characters, with outer spaces trimmed. Empty labels,
+control/invisible characters, markup delimiters and labels containing the
+supplied unlock code are rejected before Bluetooth work.
+
+`source` is caller-provided metadata, not independent attestation by the lock.
+The caller must establish its source from trustworthy context and must never
+put credentials in this public label. A supplied source without a named code
+shows only that source label; the bridge's HA account name is not treated as
+the remote person's name. An omitted source uses normal Home Assistant
+attribution. Missing or ambiguous acknowledgement identity never gains a
+person or source from a nearby command, and physical keypad events keep
+their own method. The standard `lock.unlock` action also retains normal
+Home Assistant attribution.
+
+A bridge should select this action through its generic configured action
+mapping or an advertised capability, rather than special-casing TTLock BLE.
+This action and acknowledgement matching require the companion SDK change
+in [SDK PR #144](https://github.com/roquerodrigo/ttlock-ble/pull/144); the final
+integration dependency pins must be updated after that API is released.
 
 ## Events
 

@@ -196,10 +196,13 @@ class TtlockBleCredentialResolver:
                 issued.passcode_key,
             )
             if passcode_name is not None:
-                return self._display_name(passcode_name, "home_assistant")
-        if issued is not None and issued.user_name is not None:
-            return self._display_name(issued.user_name, "home_assistant")
-        if issued is not None or record.uid == 0:
+                method = issued.source or self._method_labels["home_assistant"]
+                return self._name_format.format(name=passcode_name, method=method)
+        if issued is not None:
+            if issued.source is None and issued.user_name is not None:
+                return self._display_name(issued.user_name, "home_assistant")
+            return issued.source or self._method_labels["home_assistant"]
+        if record.uid == 0:
             return HOME_ASSISTANT_NAME
         return None
 

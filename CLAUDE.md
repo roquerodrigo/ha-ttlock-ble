@@ -235,3 +235,25 @@ See README's fallback table. Tests exercise the HA action, journal, both record
 listeners, nearby unrelated records, missing/ambiguous/reused identity, and
 integration diagnostics/log/state/storage privacy. Framework-level service
 logging is outside the integration's control.
+
+
+### Generic source-aware action
+
+`ttlock_ble.unlock_with_source` is a platform entity service restricted to
+this integration's lock entities, registered through HA's current service
+helper. Its optional `code` and `source` fields accept the same credential
+lookup input and a public caller-supplied display label respectively.
+`command_source.py` validates source strings (1-64 printable characters,
+trimmed outer spaces, no markup delimiters or hidden controls); there is no
+controller enum or vendor lookup. Invalid labels and labels containing the
+code fail before BLE work. Omitted source is represented by `None`, so only
+standard HA attribution may use the authenticated HA user's name as a
+fallback. An explicit source without a named code yields that label alone.
+
+The journal carries the label on each issued command and the resolver uses
+it only for an exact acknowledged-record match. No last-source global is
+used. Source labels are caller claims, not independent lock attestation;
+the caller is responsible for verifying its origin. Record credential types
+remain unchanged. Tests cover arbitrary Unicode labels, normalization,
+boundaries, invalid types, control/markup rejection, credential leakage,
+interleaved pending sources, unrelated app/keypad rows and command failure.

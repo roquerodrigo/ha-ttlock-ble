@@ -1,0 +1,15 @@
+unlock_with_source:
+  target:
+    entity:
+      integration: ttlock_ble
+      domain: lock
+  fields:
+    code:
+      required: false
+      selector:
+        text:
+          type: password
+    source:
+      required: false
+      selector:
+        text: {}
