@@ -366,11 +366,21 @@ class TtlockBleConnection:
             return True
 
     async def async_lock(self) -> datetime | None:
-        """Send a LOCK command on the live connection (raises on failure)."""
+        """
+        Send a LOCK command on the live connection (raises on failure).
+
+        Returns the lock's clock read right after it, or `None` when that
+        read failed: the command itself still succeeded.
+        """
         return await self._async_run_command("lock")
 
     async def async_unlock(self) -> datetime | None:
-        """Send an UNLOCK command on the live connection (raises on failure)."""
+        """
+        Send an UNLOCK command on the live connection (raises on failure).
+
+        Returns the lock's clock read right after it, or `None` when that
+        read failed: the command itself still succeeded.
+        """
         return await self._async_run_command("unlock")
 
     async def async_set_lock_sound(self, *, enabled: bool) -> None:

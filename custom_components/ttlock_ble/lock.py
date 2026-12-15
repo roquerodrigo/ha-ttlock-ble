@@ -11,7 +11,6 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
-from homeassistant.util import dt as dt_util
 
 from ttlock_ble import LockState, TTLockError
 
@@ -299,8 +298,6 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             self._async_cancel_settle_timer()
             self._set_in_flight(action)
             moving = False
-            started_at = dt_util.now().replace(tzinfo=None)
-            lock_time = None
             try:
                 if action is TtlockBleLockCommand.LOCK:
                     lock_time = await self._connection.async_lock()
@@ -316,16 +313,17 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                 msg = f"Failed to {action} {self._key.lockMac}: {exc}"
                 raise HomeAssistantError(msg) from exc
             else:
-                self._command_journal.note(
-                    self._key.lockMac,
-                    TtlockBleIssuedCommand(
-                        command=action,
-                        started_at=started_at,
-                        confirmed_at=dt_util.now().replace(tzinfo=None),
-                        user_name=user_name,
-                        lock_time=lock_time,
-                    ),
-                )
+                # Without the lock's clock there is nothing precise enough to
+                # tell this command's record from an official-app one.
+                if lock_time is not None:
+                    self._command_journal.note(
+                        self._key.lockMac,
+                        TtlockBleIssuedCommand(
+                            command=action,
+                            lock_time=lock_time,
+                            user_name=user_name,
+                        ),
+                    )
                 self._attr_is_locked = action is TtlockBleLockCommand.LOCK
                 self._observed_at = time.monotonic()
                 self._settle_until = self._observed_at + COMMAND_SETTLE_SECONDS
