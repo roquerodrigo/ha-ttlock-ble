@@ -119,7 +119,9 @@ class TtlockBleCredentialResolver:
         command = BLE_APP_RECORD_COMMANDS.get(record.record_type)
         if command is None:
             return None
-        issued = self._commands.find(mac, command, record.operate_date)
+        issued = self._commands.find(
+            mac, command, record.operate_date, record.record_number
+        )
         if issued is not None and issued.passcode_key is not None:
             passcode_name = self._credentials.name_of(
                 mac,

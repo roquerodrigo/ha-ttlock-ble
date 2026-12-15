@@ -205,7 +205,11 @@ up in the Log events and in Last unlocked by. A lock or unlock sent from
 Home Assistant reads `Home Assistant`, or `Alice (via Home Assistant)` when
 a user named Alice pressed the button. If an unlock command supplies a
 passcode, TTLock BLE matches it to a known passcode and uses that passcode's
-name.
+name. This code is caller-supplied attribution metadata: Bluetooth unlock
+uses the configured eKey, and does not authenticate that keypad code.
+Log matching uses the lock clock and remains ambiguous when an official-app
+operation occurs within the matching window. Overlapping HA commands are
+not assigned a name, and a command can match only one log record.
 
 Last unlocked by shows the name when there is one. Otherwise it shows the
 number of the fingerprint or card, or the label of the passcode. Its

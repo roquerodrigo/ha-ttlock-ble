@@ -37,6 +37,7 @@ class TtlockBleCommandJournal:
         """Start with no commands noted."""
         self._window = window
         self._commands: dict[str, deque[TtlockBleIssuedCommand]] = {}
+        self._record_matches: dict[str, dict[int, TtlockBleIssuedCommand]] = {}
 
     def note(self, mac: str, command: TtlockBleIssuedCommand) -> None:
         """Remember a command the lock `mac` confirmed."""
@@ -47,8 +48,13 @@ class TtlockBleCommandJournal:
         mac: str,
         command: TtlockBleLockCommand,
         stamped_at: datetime | None,
+        record_number: int | None = None,
     ) -> TtlockBleIssuedCommand | None:
         """Return the `command` sent to `mac` that a record stamped then is of."""
+        if record_number is not None:
+            previous = self._record_matches.get(mac, {}).get(record_number)
+            if previous is not None:
+                return previous
         if stamped_at is None:
             return None
         candidates = [
@@ -57,8 +63,20 @@ class TtlockBleCommandJournal:
             if issued.command is command
             and abs(issued.lock_time - stamped_at) <= COMMAND_MATCH_TOLERANCE
         ]
-        return min(
-            candidates,
-            key=lambda issued: abs(issued.lock_time - stamped_at),
-            default=None,
-        )
+        # A nearest timestamp cannot resolve two plausible commands.
+        if len(candidates) != 1:
+            return None
+        issued = candidates[0]
+        if record_number is None:
+            return issued
+        matches = self._record_matches.setdefault(mac, {})
+        if record_number in matches:
+            return matches[record_number]
+        if any(previous is issued for previous in matches.values()):
+            return None
+        # Event and sensor listeners resolve the same record independently.
+        # Keep its result stable, while preventing reuse by another record.
+        matches[record_number] = issued
+        while len(matches) > self._window:
+            matches.pop(next(iter(matches)))
+        return issued

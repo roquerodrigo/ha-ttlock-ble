@@ -126,3 +126,19 @@ def test_the_oldest_command_leaves_a_full_journal() -> None:
     journal.note(MAC, _issued("Bob", offset=dt.timedelta(hours=1)))
 
     assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT) is None
+
+
+def test_overlapping_commands_are_not_guessed() -> None:
+    journal = TtlockBleCommandJournal()
+    journal.note(MAC, _issued("Alice"))
+    journal.note(MAC, _issued("Bob", offset=dt.timedelta(seconds=1)))
+    assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT, 1) is None
+
+
+def test_one_command_cannot_name_two_records() -> None:
+    journal = TtlockBleCommandJournal()
+    issued = _issued()
+    journal.note(MAC, issued)
+    assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT, 1) is issued
+    assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT, 1) is issued
+    assert journal.find(MAC, TtlockBleLockCommand.UNLOCK, CONFIRMED_AT, 2) is None
