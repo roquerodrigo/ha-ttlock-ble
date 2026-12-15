@@ -277,9 +277,7 @@ class TtlockBleConnection:
         Read the enrolled fingerprint list through the connection.
 
         Returns `None` when the lock is out of range or the read failed.
-        The current Python SDK authenticates this write with CHECK_ADMIN,
-        so callers require an admin password. This is a limitation of that
-        SDK path; the Android SDK also authenticates clock writes with an eKey.
+        Callers require an admin password before requesting this list.
         """
         async with self._lock:
             client = await self._async_ensure_connected_locked()
@@ -300,9 +298,7 @@ class TtlockBleConnection:
         Read the enrolled card list through the connection.
 
         Returns `None` when the lock is out of range or the read failed.
-        The current Python SDK authenticates this write with CHECK_ADMIN,
-        so callers require an admin password. This is a limitation of that
-        SDK path; the Android SDK also authenticates clock writes with an eKey.
+        Callers require an admin password before requesting this list.
         """
         async with self._lock:
             client = await self._async_ensure_connected_locked()
@@ -323,9 +319,7 @@ class TtlockBleConnection:
         Read the passcodes the lock lists through the connection.
 
         Returns `None` when the lock is out of range or the read failed.
-        The current Python SDK authenticates this write with CHECK_ADMIN,
-        so callers require an admin password. This is a limitation of that
-        SDK path; the Android SDK also authenticates clock writes with an eKey.
+        Callers require an admin password before requesting this list.
         """
         async with self._lock:
             client = await self._async_ensure_connected_locked()
