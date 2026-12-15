@@ -47,7 +47,8 @@ async def async_setup_entry(
 ) -> None:
     """Create log-event entities per `VirtualKey`."""
     data = entry.runtime_data
-    resolver = TtlockBleCredentialResolver(
+    resolver = await TtlockBleCredentialResolver.async_create(
+        hass,
         await async_get_credential_store(hass),
         data.command_journal,
     )

@@ -221,7 +221,13 @@ Assistant)` and retains the app record type. Authenticated HA context is the
 fallback for an exact acknowledgement match without a named code, followed by
 generic Home Assistant. Missing or ambiguous identity does not reuse a previous
 person. UID-zero generic fallback is preserved. A keypad record resolves its
-own credential and is independent of this journal.
+own credential and is independent of this journal. All named operation
+records share the localized `{name} (via {method})` format: Keypad,
+Fingerprint, Card and Home Assistant are derived from their actual paths.
+Labels and format live in all three locales under `common`, loaded through
+Home Assistant's translation cache by the resolver factory. Credential
+management events keep their credential names without an inferred input
+method.
 
 The standard action does not transfer Matter Hub's stored userName or a
 trustworthy Google/Matter source. No bridge-specific name lookup is performed.

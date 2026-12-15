@@ -153,8 +153,8 @@ async def test_nearby_app_and_keypad_records_keep_their_own_identity(
         record_type=LogOperate.KEYBOARD_PASSWORD_UNLOCK,
         password=PIN,
     )
-    assert _sensor(hass).state == "Guest"
-    assert _event(hass).attributes["credential_name"] == "Guest"
+    assert _sensor(hass).state == "Guest (via Keypad)"
+    assert _event(hass).attributes["credential_name"] == "Guest (via Keypad)"
     assert _event(hass).attributes["credential_type"] == "passcode"
     assert PIN not in repr(_event(hass).as_dict())
 

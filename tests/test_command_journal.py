@@ -169,7 +169,12 @@ def test_named_code_is_resolved_only_for_its_matched_record() -> None:
             passcode_key=passcode_key(MAC, "123456"),
         ),
     )
-    resolver = TtlockBleCredentialResolver(credentials, journal)
+    resolver = TtlockBleCredentialResolver(
+        credentials,
+        journal,
+        method_labels={"home_assistant": "Home Assistant"},
+        name_format="{name} (via {method})",
+    )
     record = LogEntry(
         record_number=1,
         record_id=1,

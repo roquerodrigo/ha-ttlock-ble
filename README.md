@@ -201,11 +201,17 @@ lock.
 ### Who unlocked
 
 Type a name into a fingerprint, card or passcode entity, and that name shows
-up in the Log events and in Last unlocked by. A keypad record uses the
-credential name directly. A confirmed Home Assistant command uses
-`Alice (via Home Assistant)` for its named passcode or authenticated HA user.
-Its record remains an app operation; supplying a code does not make it a
-keypad operation.
+up in the Log events and in Last unlocked by. Named operation records use
+one format: `Name (via Method)`. Examples are `Alice (via Keypad)`,
+`Alice (via Fingerprint)`, `Alice (via Card)` and
+`Alice (via Home Assistant)`. The event and sensor use the same localized
+formatter and method labels. Supplying a code to a Home Assistant command
+keeps its app record type and Home Assistant method.
+
+The method comes from the actual operation record or an exactly matched
+Home Assistant acknowledgement. Credential creation, change and deletion
+records keep the credential's name without inventing an input method.
+An unknown person is never filled in from another operation.
 
 Any caller of the standard `lock.unlock` action can supply a numeric `code`.
 TTLock BLE derives its digest and looks up an existing named TTLock BLE
@@ -227,7 +233,8 @@ match, but a different log row cannot reuse it.
 | Exact match, no named code or HA user | `Home Assistant` |
 | Missing, ambiguous or reused acknowledgement identity | No personal name; `unknown` sensor and no event credential name for an ordinary app UID |
 | UID zero on a recognized BLE app record | Generic `Home Assistant`, preserving the existing fallback |
-| Keypad, card or fingerprint record | Its own credential name or identifier, independently of HA command attribution |
+| Named keypad, card or fingerprint operation | `Name (via Keypad)`, `Name (via Card)` or `Name (via Fingerprint)`, independently of HA command attribution |
+| Unnamed physical credential | Its existing identifier or masked passcode label; no personal name is invented |
 
 An unattributed app record replaces an earlier personal sensor value, so a
 previous person's name is not left on an unrelated unlock. PIN values never

@@ -597,7 +597,7 @@ async def test_last_unlocked_by_names_a_named_fingerprint(
     )
 
     state = hass.states.get(LAST_UNLOCKED_BY)
-    assert state.state == "Alice"
+    assert state.state == "Alice (via Fingerprint)"
     assert state.attributes["credential_type"] == "fingerprint"
     assert state.attributes["credential"] == "2752513"
     assert state.attributes["unlocked_at"] == "2026-10-28T10:00:00"
@@ -746,7 +746,7 @@ async def test_last_unlocked_by_ignores_what_is_not_an_unlock(
             hass, sample_virtual_key.lockMac, record_type, minute=minute, password="1"
         )
 
-    assert hass.states.get(LAST_UNLOCKED_BY).state == "Alice"
+    assert hass.states.get(LAST_UNLOCKED_BY).state == "Alice (via Fingerprint)"
 
 
 async def test_last_unlocked_by_ignores_an_older_unlock(

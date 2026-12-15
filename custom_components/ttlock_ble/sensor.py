@@ -74,7 +74,8 @@ async def async_setup_entry(
 ) -> None:
     """Create the per-lock sensors."""
     data = entry.runtime_data
-    resolver = TtlockBleCredentialResolver(
+    resolver = await TtlockBleCredentialResolver.async_create(
+        hass,
         await async_get_credential_store(hass),
         data.command_journal,
     )

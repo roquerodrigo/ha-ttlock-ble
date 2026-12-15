@@ -263,7 +263,7 @@ async def test_a_named_fingerprint_names_the_record(
 
     assert attributes["credential_type"] == "fingerprint"
     assert attributes["credential"] == "2752513"
-    assert attributes["credential_name"] == "Thumb"
+    assert attributes["credential_name"] == "Thumb (via Fingerprint)"
 
 
 async def test_an_unnamed_fingerprint_carries_its_number_only(
@@ -364,7 +364,7 @@ async def test_a_named_passcode_names_the_record(
         hass, mac, record_type=LogOperate.KEYBOARD_PASSWORD_UNLOCK, password="998877"
     )
 
-    assert attributes["credential_name"] == "Bob"
+    assert attributes["credential_name"] == "Bob (via Keypad)"
 
 
 async def test_a_refused_passcode_shows_nothing_of_the_code(
@@ -400,7 +400,7 @@ async def test_a_card_record_is_named_after_its_card(
         hass, mac, record_type=LogOperate.IC_UNLOCK_SUCCEED, password="42"
     )
 
-    assert attributes["credential_name"] == "Carol"
+    assert attributes["credential_name"] == "Carol (via Card)"
 
 
 async def test_a_record_with_no_credential_has_no_type(
