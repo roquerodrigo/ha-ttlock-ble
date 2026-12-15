@@ -32,7 +32,7 @@
       },
       "manual": {
         "title": "Enter a lock key manually",
-        "description": "For a lock initialised outside the TTLock cloud. Enter the values your local setup produced; they are stored on this entry and used directly over Bluetooth, with no account involved. The AES key accepts either continuous hex or separated bytes. The five protocol numbers form the frame header the lock expects — the defaults suit most V3 locks, and if the lock is in range the first three are checked against what it broadcasts.",
+        "description": "For a lock initialised outside the TTLock cloud. Enter the values your local setup produced; they are stored on this entry and used directly over Bluetooth, with no account involved. The AES key accepts either continuous hex or separated bytes. The five protocol numbers form the frame header the lock expects. The defaults suit most V3 locks, and if the lock is in range the first three are checked against what it broadcasts.",
         "data": {
           "lock_mac": "Lock MAC address",
           "aes_key": "AES key",
