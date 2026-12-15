@@ -536,9 +536,10 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         decide whether a retry is pending; the drift kept is the one
         measured before the correction.
 
-        Only a key carrying an admin password can write - the firmware
-        gates it behind CHECK_ADMIN. A lock read through a key without
-        one still gets its drift reported.
+        The current Python SDK uses CHECK_ADMIN when writing, so this
+        integration requires an admin password for correction. The Android
+        SDK also has a user-key authentication path for clock writes.
+        Keys without an admin password still get their drift reported.
         """
         drift = await self._async_read_clock_drift(connection)
         if drift is None:

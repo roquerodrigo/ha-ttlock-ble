@@ -277,8 +277,7 @@ class TtlockBleConnection:
         Read the enrolled fingerprint list through the connection.
 
         Returns `None` when the lock is out of range or the read failed.
-        Admin-gated by the firmware, so a key carrying no admin password
-        can only ever fail here; callers check that before asking.
+        Callers require an admin password before requesting this list.
         """
         async with self._lock:
             client = await self._async_ensure_connected_locked()
@@ -299,8 +298,7 @@ class TtlockBleConnection:
         Read the enrolled card list through the connection.
 
         Returns `None` when the lock is out of range or the read failed.
-        Admin-gated by the firmware, so a key carrying no admin password
-        can only ever fail here; callers check that before asking.
+        Callers require an admin password before requesting this list.
         """
         async with self._lock:
             client = await self._async_ensure_connected_locked()
@@ -321,8 +319,7 @@ class TtlockBleConnection:
         Read the passcodes the lock lists through the connection.
 
         Returns `None` when the lock is out of range or the read failed.
-        Admin-gated by the firmware, so a key carrying no admin password
-        can only ever fail here; callers check that before asking.
+        Callers require an admin password before requesting this list.
         """
         async with self._lock:
             client = await self._async_ensure_connected_locked()
@@ -347,8 +344,9 @@ class TtlockBleConnection:
         has to be the wall clock the records are meant to read in, not
         UTC.
 
-        Admin-gated by the firmware, so a key carrying no admin password
-        can only ever fail here; callers check that before asking.
+        The current Python SDK authenticates this write with CHECK_ADMIN,
+        so callers require an admin password. This is a limitation of that
+        SDK path; the Android SDK also authenticates clock writes with an eKey.
         """
         async with self._lock:
             client = await self._async_ensure_connected_locked()
