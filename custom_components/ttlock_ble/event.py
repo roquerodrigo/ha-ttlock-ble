@@ -8,6 +8,7 @@ connects or polls.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -22,6 +23,7 @@ from .const import DOMAIN
 from .credential_resolver import BLE_APP_RECORD_COMMANDS, TtlockBleCredentialResolver
 from .credential_store import async_get_credential_store
 from .entity import TtlockBleEntity
+from .operation_types import LOCK_RECORD_TYPES, UNLOCK_RECORD_TYPES
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
     from .coordinator import TtlockBleDataUpdateCoordinator
     from .data import (
         TtlockBleConfigEntry,
+        TtlockBleLogCredential,
         TtlockBleLogEventAttributes,
     )
 
@@ -61,55 +64,6 @@ async def async_setup_entry(
         TtlockBleLogEvent(data.coordinator, key, resolver) for key in data.virtual_keys
     )
 
-
-UNLOCK_RECORD_TYPES: frozenset[int] = frozenset(
-    {
-        LogOperate.MOBILE_UNLOCK,
-        LogOperate.SERVER_UNLOCK,
-        LogOperate.KEYBOARD_PASSWORD_UNLOCK,
-        LogOperate.IC_UNLOCK_SUCCEED,
-        LogOperate.FR_UNLOCK_SUCCEED,
-        LogOperate.BONG_UNLOCK,
-        LogOperate.GATEWAY_UNLOCK,
-        LogOperate.WIRELESS_KEY_FOB,
-        LogOperate.WIRELESS_KEY_PAD,
-        LogOperate.REMOTE_CONTROL_KEY,
-        LogOperate.OPERATE_KEY_UNLOCK,
-        LogOperate.DOOR_SENSOR_UNLOCK,
-        LogOperate.QR_CODE_UNLOCK_SUCCESS,
-        LogOperate.FACE_3D_UNLOCK_SUCCESS,
-        LogOperate.APP_AUTH_KEY_UNLOCK_SUCCESS,
-        LogOperate.GATEWAY_AUTH_KEY_UNLOCK_SUCCESS,
-        LogOperate.DOUBLE_CHECK_KEY_UNLOCK,
-        LogOperate.DOUBLE_CHECK_PASSCODE_UNLOCK,
-        LogOperate.DOUBLE_CHECK_FINGER_PRINT_UNLOCK,
-        LogOperate.DOUBLE_CHECK_CARD_UNLOCK,
-        LogOperate.DOUBLE_CHECK_FACE_UNLOCK,
-        LogOperate.DOUBLE_CHECK_KEY_FOB_UNLOCK,
-        LogOperate.DOUBLE_CHECK_PALM_VEIN_UNLOCK,
-        LogOperate.PALM_VEIN_UNLOCK_SUCCESS,
-        LogOperate.ADMIN_CODE_UNLOCK,
-        LogOperate.THIRD_DEVICE_UNLOCK_SUCCESS,
-        LogOperate.HIGH_TEMPERATURE_UNLOCK,
-        LogOperate.LOW_BATTERY_AUTO_UNLOCK,
-    },
-)
-
-LOCK_RECORD_TYPES: frozenset[int] = frozenset(
-    {
-        LogOperate.OPERATE_BLE_LOCK,
-        LogOperate.PASSCODE_LOCK,
-        LogOperate.IC_LOCK,
-        LogOperate.FR_LOCK,
-        LogOperate.DOOR_SENSOR_LOCK,
-        LogOperate.OPERATE_KEY_LOCK,
-        LogOperate.APP_DEAD_LOCK,
-        LogOperate.FACE_3D_LOCK,
-        LogOperate.PALM_VEIN_LOCK,
-        LogOperate.THIRD_DEVICE_LOCK_SUCCESS,
-        LogOperate.QR_CODE_LOCK_SUCCESS,
-    },
-)
 
 UNLOCK_FAILED_RECORD_TYPES: frozenset[int] = frozenset(
     {
@@ -236,6 +190,7 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
         """Bind to the lock and to what names the credentials of its records."""
         super().__init__(coordinator, key)
         self._resolver = resolver
+        self._log_lock = asyncio.Lock()
         self._last_record: LogEntry | None = None
 
     @property
@@ -261,8 +216,18 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
             ),
         )
 
+    async def _on_log_entry(self, entry: LogEntry) -> None:
+        """Resolve the current record's account and publish in receipt order."""
+        async with self._log_lock:
+            credential = await self._resolver.async_resolve(
+                self.hass, self._key.lockMac, entry
+            )
+            self._publish_log_entry(entry, credential)
+
     @callback
-    def _on_log_entry(self, entry: LogEntry) -> None:
+    def _publish_log_entry(
+        self, entry: LogEntry, credential: TtlockBleLogCredential
+    ) -> None:
         """Translate a LogEntry into an HA event fire."""
         # Only app acknowledgements can receive a later source report.
         self._last_record = (
@@ -270,7 +235,6 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
             if entry.record_type in BLE_APP_RECORD_COMMANDS
             else None
         )
-        credential = self._resolver.resolve(self._key.lockMac, entry)
         event_type = _classify_record(entry.record_type)
         attributes: TtlockBleLogEventAttributes = {
             "record_type": _record_type_name(entry.record_type),

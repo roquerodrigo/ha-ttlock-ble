@@ -20,8 +20,9 @@ class TtlockBleLogCredential:
     is withheld for passcodes, since the value would be the door code
     itself. `name` is the display label: a resolved person's name and method,
     or the verified controller source when no person is known.
-    Context belongs only to an exactly matched HA command, never to a
-    credential name or an unmatched app/physical record.
+    Context can be the original matched command context or a separately resolved
+    credential-owner display context. Name-based display contexts do not change
+    the authenticated caller retained by the command journal.
     """
 
     credential_type: TtlockBleCredentialType | None
@@ -29,3 +30,4 @@ class TtlockBleLogCredential:
     name: str | None
     context: Context | None = None
     source: str | None = None
+    person_name: str | None = None

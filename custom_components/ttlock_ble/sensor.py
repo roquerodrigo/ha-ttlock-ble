@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -52,6 +53,7 @@ if TYPE_CHECKING:
     from .data import (
         TtlockBleConfigEntry,
         TtlockBleLastUnlockAttributes,
+        TtlockBleLogCredential,
     )
 
 # How often the recorded advertisement is re-read. Costs nothing on the
@@ -584,6 +586,7 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
         """Bind to the lock and to what names the credentials of its records."""
         super().__init__(coordinator, key)
         self._resolver = resolver
+        self._log_lock = asyncio.Lock()
         self._attr_native_value: str | None = None
         self._unlock_attributes: TtlockBleLastUnlockAttributes = {}
         self._unlocked_at: datetime | None = None
@@ -644,8 +647,18 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
             self._unlocked_at = dt_util.parse_datetime(unlocked_at)
         self._unlock_attributes = attributes
 
+    async def _on_log_entry(self, record: LogEntry) -> None:
+        """Resolve the current record's account and publish in receipt order."""
+        async with self._log_lock:
+            credential = await self._resolver.async_resolve(
+                self.hass, self._key.lockMac, record
+            )
+            self._publish_log_entry(record, credential)
+
     @callback
-    def _on_log_entry(self, record: LogEntry) -> None:
+    def _publish_log_entry(
+        self, record: LogEntry, credential: TtlockBleLogCredential
+    ) -> None:
         """Adopt an unlock record as the last one, unless it is older."""
         if record.record_type not in CREDENTIAL_UNLOCK_RECORD_TYPES:
             return
@@ -656,7 +669,6 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
             and unlocked_at < self._unlocked_at
         ):
             return
-        credential = self._resolver.resolve(self._key.lockMac, record)
         # Only app acknowledgements can receive a later source report.
         self._last_record = (
             replace(record, password=None, new_password=None)
