@@ -217,5 +217,22 @@
         "schlage_breeze": "Schlage Breeze"
       }
     }
+  },
+  "common": {
+    "attribution": "{name} (דרך {method})",
+    "methods": {
+      "home_assistant": "Home Assistant",
+      "fingerprint": "טביעת אצבע",
+      "card": "כרטיס",
+      "passcode": "לוח מקשים",
+      "app": "אפליקציית Bluetooth",
+      "gateway": "שער תקשורת",
+      "key_fob": "שלט",
+      "wireless_keypad": "לוח מקשים אלחוטי",
+      "mechanical_key": "מפתח מכני",
+      "face": "זיהוי פנים",
+      "palm_vein": "ורידי כף היד",
+      "qr_code": "קוד QR"
+    }
   }
 }

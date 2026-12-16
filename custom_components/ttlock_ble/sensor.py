@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -22,7 +23,7 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfTime,
 )
-from homeassistant.core import callback
+from homeassistant.core import Context, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
@@ -30,7 +31,8 @@ from homeassistant.util import dt as dt_util
 from ttlock_ble import LockFeature, LogOperate
 
 from .connection import event_signal, log_signal, quality_signal
-from .credential_resolver import TtlockBleCredentialResolver
+from .const import DOMAIN
+from .credential_resolver import BLE_APP_RECORD_COMMANDS, TtlockBleCredentialResolver
 from .credential_store import async_get_credential_store
 from .credential_type import TtlockBleCredentialType
 from .entity import TtlockBleEntity
@@ -47,7 +49,10 @@ if TYPE_CHECKING:
 
     from .connection_quality import TtlockBleConnectionQuality
     from .coordinator import TtlockBleDataUpdateCoordinator
-    from .data import TtlockBleConfigEntry, TtlockBleLastUnlockAttributes
+    from .data import (
+        TtlockBleConfigEntry,
+        TtlockBleLastUnlockAttributes,
+    )
 
 # How often the recorded advertisement is re-read. Costs nothing on the
 # wire: it only looks at what the bluetooth manager already holds.
@@ -74,7 +79,8 @@ async def async_setup_entry(
 ) -> None:
     """Create the per-lock sensors."""
     data = entry.runtime_data
-    resolver = TtlockBleCredentialResolver(
+    resolver = await TtlockBleCredentialResolver.async_create(
+        hass,
         await async_get_credential_store(hass),
         data.command_journal,
     )
@@ -581,6 +587,7 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
         self._attr_native_value: str | None = None
         self._unlock_attributes: TtlockBleLastUnlockAttributes = {}
         self._unlocked_at: datetime | None = None
+        self._last_record: LogEntry | None = None
 
     @property
     def unique_id(self) -> str:
@@ -596,6 +603,13 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
         """Bring back the last unlock, then follow the operation log."""
         await super().async_added_to_hass()
         await self._async_restore()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                f"{DOMAIN}_attribution_{self._key.lockMac}",
+                self._on_attribution,
+            )
+        )
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
@@ -618,6 +632,12 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
         credential = last_state.attributes.get("credential")
         if isinstance(credential, str):
             attributes["credential"] = credential
+        source = last_state.attributes.get("source")
+        if isinstance(source, str):
+            attributes["source"] = source
+        record_number = last_state.attributes.get("record_number")
+        if isinstance(record_number, int):
+            attributes["record_number"] = record_number
         unlocked_at = last_state.attributes.get("unlocked_at")
         if isinstance(unlocked_at, str):
             attributes["unlocked_at"] = unlocked_at
@@ -637,7 +657,18 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
         ):
             return
         credential = self._resolver.resolve(self._key.lockMac, record)
-        attributes: TtlockBleLastUnlockAttributes = {}
+        # Only app acknowledgements can receive a later source report.
+        self._last_record = (
+            replace(record, password=None, new_password=None)
+            if record.record_type in BLE_APP_RECORD_COMMANDS
+            else None
+        )
+        # Never let a later keypad/app record reuse a previous HA caller.
+        self.async_set_context(credential.context or Context())
+        # A distinct record must update context even when name and RTC match.
+        attributes: TtlockBleLastUnlockAttributes = {
+            "record_number": record.record_number,
+        }
         if credential.credential_type is not None:
             attributes["credential_type"] = credential.credential_type.value
         if credential.identifier is not None:
@@ -645,6 +676,25 @@ class TtlockBleLastUnlockedBySensor(TtlockBleEntity, RestoreSensor):
         if unlocked_at is not None:
             attributes["unlocked_at"] = unlocked_at.isoformat()
             self._unlocked_at = unlocked_at
+        if credential.source is not None:
+            attributes["source"] = credential.source
         self._unlock_attributes = attributes
         self._attr_native_value = credential.name or credential.identifier
         self.async_write_ha_state()
+
+    @callback
+    def _on_attribution(self) -> None:
+        """Correct only the current operation, without emitting a new log event."""
+        if self._last_record is None:
+            return
+        credential = self._resolver.resolve(self._key.lockMac, self._last_record)
+        name = credential.name or credential.identifier
+        if (
+            name != self._attr_native_value
+            or credential.source != self._unlock_attributes.get("source")
+        ):
+            if credential.source is not None:
+                self._unlock_attributes["source"] = credential.source
+            self._attr_native_value = name
+            self.async_set_context(credential.context or Context())
+            self.async_write_ha_state()

@@ -11,3 +11,5 @@ class TtlockBleLastUnlockAttributes(TypedDict):
     credential_type: NotRequired[str]
     credential: NotRequired[str]
     unlocked_at: NotRequired[str]
+    record_number: NotRequired[int]
+    source: NotRequired[str]

@@ -8,16 +8,18 @@ connects or polls.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from homeassistant.components.event import EventEntity
-from homeassistant.core import callback
+from homeassistant.core import Context, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from ttlock_ble import LogOperate
 
 from .connection import log_signal
-from .credential_resolver import TtlockBleCredentialResolver
+from .const import DOMAIN
+from .credential_resolver import BLE_APP_RECORD_COMMANDS, TtlockBleCredentialResolver
 from .credential_store import async_get_credential_store
 from .entity import TtlockBleEntity
 
@@ -28,7 +30,10 @@ if TYPE_CHECKING:
     from ttlock_ble import LogEntry, VirtualKey
 
     from .coordinator import TtlockBleDataUpdateCoordinator
-    from .data import TtlockBleConfigEntry, TtlockBleLogEventAttributes
+    from .data import (
+        TtlockBleConfigEntry,
+        TtlockBleLogEventAttributes,
+    )
 
 
 LOG_EVENT_TYPES: list[str] = [
@@ -47,7 +52,8 @@ async def async_setup_entry(
 ) -> None:
     """Create log-event entities per `VirtualKey`."""
     data = entry.runtime_data
-    resolver = TtlockBleCredentialResolver(
+    resolver = await TtlockBleCredentialResolver.async_create(
+        hass,
         await async_get_credential_store(hass),
         data.command_journal,
     )
@@ -230,6 +236,7 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
         """Bind to the lock and to what names the credentials of its records."""
         super().__init__(coordinator, key)
         self._resolver = resolver
+        self._last_record: LogEntry | None = None
 
     @property
     def unique_id(self) -> str:
@@ -242,6 +249,13 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,
+                f"{DOMAIN}_attribution_{self._key.lockMac}",
+                self._on_attribution,
+            )
+        )
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
                 log_signal(self._key.lockMac),
                 self._on_log_entry,
             ),
@@ -250,6 +264,13 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
     @callback
     def _on_log_entry(self, entry: LogEntry) -> None:
         """Translate a LogEntry into an HA event fire."""
+        # Only app acknowledgements can receive a later source report.
+        self._last_record = (
+            replace(entry, password=None, new_password=None)
+            if entry.record_type in BLE_APP_RECORD_COMMANDS
+            else None
+        )
+        credential = self._resolver.resolve(self._key.lockMac, entry)
         event_type = _classify_record(entry.record_type)
         attributes: TtlockBleLogEventAttributes = {
             "record_type": _record_type_name(entry.record_type),
@@ -259,16 +280,35 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
             attributes["timestamp"] = entry.operate_date.isoformat()
         if entry.uid is not None:
             attributes["uid"] = entry.uid
-        credential = self._resolver.resolve(self._key.lockMac, entry)
+        # Never let a later keypad/app record reuse a previous HA caller.
+        self.async_set_context(credential.context or Context())
         if credential.credential_type is not None:
             attributes["credential_type"] = credential.credential_type.value
         if credential.identifier is not None:
             attributes["credential"] = credential.identifier
         if credential.name is not None:
             attributes["credential_name"] = credential.name
+        if credential.source is not None:
+            attributes["source"] = credential.source
         if entry.key_id is not None:
             attributes["key_id"] = entry.key_id
         if entry.accessory_battery is not None:
             attributes["accessory_battery"] = entry.accessory_battery
         self._trigger_event(event_type, dict(attributes))
         self.async_write_ha_state()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | None]:
+        """Expose corrected attribution without triggering another operation."""
+        if self._last_record is None:
+            return {}
+        credential = self._resolver.resolve(self._key.lockMac, self._last_record)
+        if credential.source is not None:
+            return {"credential_name": credential.name, "source": credential.source}
+        return {"credential_name": credential.name} if credential.name else {}
+
+    @callback
+    def _on_attribution(self) -> None:
+        """Refresh metadata while preserving the event's original timestamp."""
+        if self._last_record is not None:
+            self.async_write_ha_state()
