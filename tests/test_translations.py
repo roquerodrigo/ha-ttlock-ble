@@ -161,3 +161,17 @@ def test_config_step_titles_carry_no_placeholder(locale):
         if "{" in body.get("title", "")
     }
     assert not offenders, f"{locale}.json step titles use placeholders: {offenders}"
+
+
+@pytest.mark.parametrize("locale", [f.stem for f in _translation_files()])
+def test_method_labels_and_attribution_template_cover_every_credential(locale):
+    from custom_components.ttlock_ble.credential_type import TtlockBleCredentialType
+
+    data = json.loads((TRANSLATIONS_DIR / f"{locale}.json").read_text())
+    common = data["common"]
+    assert set(common["methods"]) == {
+        "home_assistant",
+        *(method.value for method in TtlockBleCredentialType),
+    }
+    assert "{name}" in common["attribution"]
+    assert "{method}" in common["attribution"]

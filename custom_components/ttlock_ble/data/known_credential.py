@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from functools import lru_cache
 from typing import TYPE_CHECKING, Self
 
 from ..credential_type import TtlockBleCredentialType
@@ -16,7 +15,7 @@ if TYPE_CHECKING:
 PASSCODE_MASK = "•••"
 
 # Enough to make a stored key costly to reverse one code at a time, little
-# enough to derive on the event loop; each code is derived once per run.
+# enough to derive on the event loop without caching raw PIN arguments.
 PASSCODE_KEY_ITERATIONS = 10_000
 
 # The first digit and the last two are shown, so a shorter code would have
@@ -68,7 +67,6 @@ class TtlockBleKnownCredential:
         )
 
 
-@lru_cache(maxsize=256)
 def passcode_key(mac: str, passcode: str) -> str:
     """
     Return the key a passcode is stored under on the lock `mac`.

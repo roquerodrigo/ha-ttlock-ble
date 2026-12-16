@@ -201,14 +201,116 @@ lock.
 ### Who unlocked
 
 Type a name into a fingerprint, card or passcode entity, and that name shows
-up in the Log events and in Last unlocked by. A lock or unlock sent from
-Home Assistant reads `Home Assistant`, or `Alice (via Home Assistant)` when
-a user named Alice pressed the button.
+up in the Log events and in Last unlocked by. Named operation records use
+one format: `Name (via Method)`. Examples are `Alice (via Keypad)`,
+`Alice (via Fingerprint)`, `Alice (via Card)` and
+`Alice (via Home Assistant)`. The event and sensor use the same localized
+formatter and method labels. Supplying a code to a Home Assistant command
+keeps its app record type and Home Assistant method.
 
-Last unlocked by shows the name when there is one. Otherwise it shows the
-number of the fingerprint or card, or the label of the passcode. Its
-attributes are `credential_type`, `credential` and `unlocked_at`. It keeps
-its value across restarts.
+The method comes from the actual operation record or an exactly matched
+Home Assistant acknowledgement. Credential creation, change and deletion
+records keep the credential's name without inventing an input method.
+An unknown person is never filled in from another operation.
+
+Any caller of the standard `lock.unlock` action can supply a numeric `code`.
+TTLock BLE derives its digest and looks up an existing named TTLock BLE
+passcode. The configured eKey authenticates the Bluetooth command; the
+supplied code is attribution metadata and is not validated by the lock as
+a keypad PIN. Matter Hub's stored user name is not transferred through this
+action. A bridge that supplies a verified PIN uses the matching name from
+TTLock BLE's passcode list. No controller source is inferred from the PIN.
+
+Log attribution requires the UID and record ID from the successful Bluetooth
+acknowledgement to identify a single issued command and log row. A nearby
+timestamp alone never assigns a person. The event and sensor share the same
+match, but a different log row cannot reuse it.
+
+| Situation | Last unlocked by / event credential name |
+| --- | --- |
+| Exact acknowledgement match and a named supplied passcode | `Name (via Home Assistant)` |
+| Exact match and source report, named supplied passcode | `Name (via Source)` |
+| Exact match and source report, no named supplied passcode | `unknown`; source retained in a separate attribute |
+| Exact match without source report, no named code, authenticated HA user known | `HA user (via Home Assistant)` |
+| Exact match, no named code or HA user | `Home Assistant` |
+| Missing, ambiguous or reused acknowledgement identity | No personal name; `unknown` sensor and no event credential name for an ordinary app UID |
+| UID zero on a recognized BLE app record | Generic `Home Assistant`, preserving the existing fallback |
+| Named keypad, card or fingerprint operation | `Name (via Keypad)`, `Name (via Card)` or `Name (via Fingerprint)`, independently of HA command attribution |
+| Unnamed physical credential | Its existing identifier or masked passcode label; no personal name is invented |
+
+An unattributed app record replaces an earlier personal sensor value, so a
+previous person's name is not left on an unrelated unlock. PIN values never
+enter the command journal, credential storage, event attributes, sensor state,
+integration logs or integration diagnostics. The journal keeps only a digest;
+the digest helper does not cache raw PIN arguments. Home Assistant or a calling
+bridge may separately retain or log the service payload under its own settings.
+
+The journal preserves the original Home Assistant command context, including
+its submitting account and parent. Published sensor/event entries may use a
+child context for an exact, unique credential-owner account match (see account
+badges below); otherwise they retain the original context. The bridge remains
+the authenticated caller for permission and report matching. Physical operations
+resolve their own credential owner; unmatched, ambiguous or reused app records
+receive no preceding command's badge. Context is kept only in memory and is not guessed after a restart.
+
+Last unlocked by keeps its value across restarts. Its attributes are
+`credential_type`, `credential`, `unlocked_at` and `record_number`. The record
+number distinguishes operations with identical names and lock timestamps, so
+the sensor retains the correct context for the latest operation.
+
+### Caller-supplied source labels over WebSocket
+
+Participating callers use their existing authenticated Home Assistant WebSocket.
+This is a proposed shared protocol, not a Home Assistant Core standard. No new
+lock action, credentials, connection or per-lock setting is needed.
+
+Before a sourced operation, discover receivers with
+`{"id":1,"type":"lock_attribution/capabilities","version":1}`. The result contains
+`{"version":1,"entities":["lock.front_door"]}` for loaded participating locks the
+caller may control. Other integrations can join the same versioned registry;
+commands are registered once and each entity has one receiver. Callers should
+cache discovery for 60 seconds and invalidate it on reconnect, without polling.
+
+After the normal `lock.lock` or `lock.unlock` action succeeds, send its returned
+context ID as metadata:
+
+```json
+{"id":2,"type":"lock_attribution/report","version":1,"entity_id":"lock.front_door","action":"lock.unlock","context_id":"EXACT_HA_SERVICE_CONTEXT_ID","source":"Google"}
+```
+
+The receiver checks entity control permission, exact service context, authenticated
+caller user ID, action and successful BLE acknowledgement. It never matches by
+nearby timestamps, shared user identity or PIN alone. The result is
+`{"accepted":true}` only for a matching operation. Pending, failed, missing,
+ambiguous, expired or conflicting reports return false. Identical replay is
+idempotent. TTLock BLE does not currently implement `lock.open`; a report for that
+action cannot match a successful TTLock command.
+
+Source labels are trimmed strings of 1-128 characters without control/format
+characters. Labels are generic authenticated caller claims, not proof of a Google
+identity. The report contains no PIN, hash or credential name. Any original action
+`code` is resolved against existing named TTLock credentials while the command is
+processed; the source never changes that person's name. Without a named code match, a
+sourced operation keeps the person unknown and exposes source separately. No Matter stored username
+is transferred. Standard HA user attribution and keypad/app records retain their
+existing separate paths.
+
+Acknowledged report targets are kept in memory for 120 seconds, with at most 256
+entries per config-entry journal. Unloading a lock drops its targets. The report
+never operates the lock or queues an unconfirmed operation. Callers must use a
+five-second delivery timeout and must not repeat physical commands on metadata
+failure.
+
+A report arriving after the record corrects the current Last unlocked by display
+and event attributes without retriggering the operation event. It cannot rewrite
+recorded history: a text correction is a native sensor state change visible in
+Activity. Restart-duplication behavior is outside this change's scope.
+
+This development requires the acknowledgement API proposed in SDK PR #144. The
+published dependency pins remain unchanged until an SDK release exists; local
+validation uses the explicitly patched SDK. It is not ready for installation
+against the currently pinned published SDK. Live caller-to-lock validation has
+not been performed.
 
 ## Events
 
@@ -370,3 +472,27 @@ workflow, and [CODE_STYLE.md](CODE_STYLE.md) for the code conventions.
 
 [MIT](LICENSE)
 <!-- ha-marketplace:exclude-end -->
+
+### Home Assistant account badges
+
+Every successful lock/unlock record with an independently resolved credential
+owner uses the same account-badge rule, regardless of method. TTLock BLE looks for
+one HA account whose name equals the owner's name exactly. Matching is
+case-sensitive and does not trim or normalize names. With no match or multiple
+matches, the entry retains its submitting account; physical operations without a
+submitting HA account keep no badge. Unknown identities and arbitrary source
+labels cannot select an account. Methods with no identifiable/named credential
+remain unknown; this does not add hardware credential support.
+
+An HA-issued operation keeps its original command context and report authorization.
+When its matched owner differs from the submitting account, the published entry
+uses a child context parented to the original command. A physical operation maps
+its own resolved owner to a fresh entry context, never a previous command's user.
+No HA account permissions are granted by this display rule. Failed attempts and
+credential-management records do not identify an affected credential's owner as
+the operator.
+
+Account lookup occurs before publication. Each sensor/event consumer preserves
+receipt order across that lookup. Physical records containing a PIN are not kept
+for later source corrections; only app records that can receive a correlated
+report are retained, with password fields removed.

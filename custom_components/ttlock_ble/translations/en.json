@@ -217,5 +217,22 @@
         "schlage_breeze": "Schlage Breeze"
       }
     }
+  },
+  "common": {
+    "attribution": "{name} (via {method})",
+    "methods": {
+      "home_assistant": "Home Assistant",
+      "fingerprint": "Fingerprint",
+      "card": "Card",
+      "passcode": "Keypad",
+      "app": "Bluetooth App",
+      "gateway": "Gateway",
+      "key_fob": "Key Fob",
+      "wireless_keypad": "Wireless Keypad",
+      "mechanical_key": "Mechanical Key",
+      "face": "Face Recognition",
+      "palm_vein": "Palm Vein",
+      "qr_code": "QR Code"
+    }
   }
 }

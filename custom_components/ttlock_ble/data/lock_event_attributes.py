@@ -26,3 +26,4 @@ class TtlockBleLogEventAttributes(TypedDict):
     credential_name: NotRequired[str]
     key_id: NotRequired[int]
     accessory_battery: NotRequired[int]
+    source: NotRequired[str]

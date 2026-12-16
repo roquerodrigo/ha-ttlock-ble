@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from homeassistant.core import Context
+
     from ..credential_type import TtlockBleCredentialType
 
 
@@ -17,8 +19,13 @@ class TtlockBleLogCredential:
     Each part is `None` when the record does not carry it: `identifier`
     is withheld for passcodes, since the value would be the door code
     itself, and `name` is only known for what the user named.
+    Context belongs only to an exactly matched HA command, never to a
+    credential name or an unmatched app/physical record.
     """
 
     credential_type: TtlockBleCredentialType | None
     identifier: str | None
     name: str | None
+    context: Context | None = None
+    source: str | None = None
+    person_name: str | None = None

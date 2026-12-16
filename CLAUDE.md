@@ -175,7 +175,7 @@ The lock stamps every operation-log record from an RTC it keeps itself: no NTP, 
 
 ### Event entity
 
-`event.py` republishes decoded `LogEntry` records. Every `LogOperate` the SDK knows is accounted for: the four buckets plus `UNBUCKETED_RECORD_TYPES`, an explicit list of records no bucket describes honestly (storage full, reboot, `illegal_unlock`, door left open, a two-factor verification step). A test asserts the union covers the enum, so a record type added to the SDK later fails the suite instead of quietly becoming `other`. Note that an auto-lock produces no record at all — the firmware writes none — which is why the advertisement channel is the only way to see one. The SDK carries keypad codes, card numbers, fingerprint ids and fob MACs in one `password` field; only the first are secret, so `PASSCODE_RECORD_TYPES` lists the record types whose value is a working door code and those never reach an event attribute. An attribute lands in the recorder database and is readable through the API by any user, admin or not. `credential_resolver.py` turns a record into a `TtlockBleLogCredential`: its `credential_type` (`TtlockBleCredentialType.of_record`, an explicit record-type list per credential), its identifier and its name. The identifier is the `password` field, except for `PASSCODE_RECORD_TYPES`, where it is the label of a known passcode and nothing for any other code. The name comes from `credential_store.py`, under the key the record maps to: a fingerprint record's 6-byte id is the number the official app shows, so `TtlockBleEnrolledFingerprint.from_number` turns it back into the fingerprint's token; a card record carries the card number the list reads; a passcode record carries the code, which `passcode_key` digests. A BLE app record is named after Home Assistant when `command_journal.py` holds a command of the same kind sent at the moment the record is stamped: the lock files this integration and the official app signed in to the same account alike, user id included, so the record alone cannot tell them apart. `lock.py` notes every command the lock confirmed, with the name of the user behind the service call's context, and the record reads `Alice (via Home Assistant)`, or plain `Home Assistant` when nobody was (an automation). The match allows only five seconds around the lock RTC sampled just after the command, since the record stamp uses that same clock; a failed RTC read leaves the command unattributed rather than guessing from Home Assistant time. The journal lives in memory, so a record first read after a restart is not attributed. A record with `uid == 0` is named `Home Assistant` without a match, since only a key with no account sends one; gateway records are left out, since their uid comes from the cloud. The event entity and the last-unlocked-by sensor share the resolver, so both say the same thing about a record.
+`event.py` republishes decoded `LogEntry` records. Every `LogOperate` the SDK knows is accounted for: the four buckets plus `UNBUCKETED_RECORD_TYPES`, an explicit list of records no bucket describes honestly (storage full, reboot, `illegal_unlock`, door left open, a two-factor verification step). A test asserts the union covers the enum, so a record type added to the SDK later fails the suite instead of quietly becoming `other`. Note that an auto-lock produces no record at all — the firmware writes none — which is why the advertisement channel is the only way to see one. The SDK carries keypad codes, card numbers, fingerprint ids and fob MACs in one `password` field; only the first are secret, so `PASSCODE_RECORD_TYPES` lists the record types whose value is a working door code and those never reach an event attribute. An attribute lands in the recorder database and is readable through the API by any user, admin or not. `credential_resolver.py` turns a record into a `TtlockBleLogCredential`: its `credential_type` (`TtlockBleCredentialType.of_record`, an explicit record-type list per credential), its identifier and its name. The identifier is the `password` field, except for `PASSCODE_RECORD_TYPES`, where it is the label of a known passcode and nothing for any other code. The name comes from `credential_store.py`, under the key the record maps to: a fingerprint record's 6-byte id is the number the official app shows, so `TtlockBleEnrolledFingerprint.from_number` turns it back into the fingerprint's token; a card record carries the card number the list reads; a passcode record carries the code, which `passcode_key` digests. A BLE app record receives a command's caller or supplied passcode name only when its UID and record ID match the successful bolt-command acknowledgement preserved by the SDK. Nearby timestamps are not evidence of command identity. Missing acknowledgement identity and duplicate identities among issued commands produce no personal match. `lock.py` records the acknowledgement identity with the caller metadata. The acknowledgement's local timestamp is retained; a separate clock read is a fallback for older replies, never proof of attribution. This requires the companion SDK change that returns `LockCommandResult`; the stock pinned release does not yet export it. The journal lives in memory, so a record first read after a restart is not attributed. A record with `uid == 0` retains the generic `Home Assistant` fallback without a personal match; this legacy label does not prove the originating app; gateway records are left out, since their uid comes from the cloud. The event entity and the last-unlocked-by sensor share the resolver, so both say the same thing about a record.
 
 ### Last unlocked by
 
@@ -196,7 +196,7 @@ Every fingerprint, card and passcode a lock is known to hold gets a `text` entit
 - **The store is the source of truth.** `credential_store.py` keeps, per MAC and per `TtlockBleCredentialType`, every known credential as a `TtlockBleKnownCredential` (`key` to match it by, `label` to show it with) and the name given to it. The text entities read and write the names there, and the credential resolver reads them for log events. Nothing depends on an entity being enabled or on the state machine.
 - **Fingerprints and cards come from complete lists.** The coordinator reads them with `get_fingerprints()` and `get_cards()` on the same sessions and the same terms as the sound setting (admin keys only, at most once per `CREDENTIAL_CHECK_INTERVAL_SECONDS`), only for the kinds `may_hold` allows — a key with no feature bits at all, as a manual one, is asked for everything. Each list replaces the stored one, keeping the names of what is still enrolled. The pacing moves once any list landed, so a list the lock refuses waits for the interval instead of being asked on every session; the refresh button forces a read and raises unless every list landed.
 - **Passcodes come from the operation log.** `get_passcodes()` leaves out a passcode the official app generated offline until it has been used, so its result is only added to what is known. `passcode_ledger.py` follows every lock's log, for any key, and learns a passcode from an accepted use or an addition, moves its name along on a change, and forgets it on a deletion, an expiry, a blacklisting or a clear-all. A refused code is never learned. It follows each log twice: learning is subscribed before the platforms are set up, so the event entity and the last-unlocked-by sensor already see a passcode the same record introduced; changing and forgetting is subscribed after them, so the record that deletes or changes a passcode is still published with its label and name. Dispatcher targets run in subscription order, which is what this relies on.
-- **A passcode is never kept or shown in clear.** It is stored under `passcode_key`, a PBKDF2 derivation salted with the lock's MAC and cached per run, and labelled `1•••56`. The digest is no barrier to whoever holds the store, since a keypad code is short enough to try every value, but that file sits next to the lock's own keys; what matters is that no state, attribute, entity name or unique id carries the code, because those reach every user through the API. Two passcodes showing the same digits are told apart by a `#2` suffix.
+- **A passcode is never kept or shown in clear.** It is stored under `passcode_key`, a PBKDF2 derivation salted with the lock's MAC, with no raw-PIN argument cache, and labelled `1•••56`. The digest is no barrier to whoever holds the store, since a keypad code is short enough to try every value, but that file sits next to the lock's own keys; what matters is that no state, attribute, entity name or unique id carries the code, because those reach every user through the API. Two passcodes showing the same digits are told apart by a `#2` suffix.
 - **The entities follow the store.** `credential_tracker.py` creates one text entity per stored credential at setup, so a named credential is available without waiting for a session, then follows the coordinator, which the ledger also notifies: new credentials get an entity, missing ones are removed from the entity registry.
 
 ### Door sensor
@@ -209,3 +209,84 @@ Every fingerprint, card and passcode a lock is known to hold gets a `text` entit
 ### Diagnostics
 
 `diagnostics.py` returns `TtlockBleDiagnosticsPayload`, with the entry's credentials and keys redacted through `TO_REDACT`. `.github/ISSUE_TEMPLATE/bug.yml` asks users to attach the dump.
+
+
+### Supplied unlock code attribution
+
+The HA `lock.unlock` action's `code` is optional caller metadata. Only its
+digest enters the issued-command journal; it never becomes the Bluetooth
+credential. The BLE eKey remains the wire authentication credential. A named
+code resolved against the local credential store is shown as `Name (via Home
+Assistant)` and retains the app record type. Authenticated HA context is the
+fallback for an exact acknowledgement match without a named code, followed by
+generic Home Assistant. Missing or ambiguous identity does not reuse a previous
+person. UID-zero generic fallback is preserved. A keypad record resolves its
+own credential and is independent of this journal. All named operation
+records share the localized `{name} (via {method})` format: Keypad,
+Fingerprint, Card and Home Assistant are derived from their actual paths.
+Labels and format live in all three locales under `common`, loaded through
+Home Assistant's translation cache by the resolver factory. Credential
+management events keep their credential names without an inferred input
+method.
+
+The issued command retains a detached copy of the original HA Context IDs in memory, without the originating service event or raw code. The lock
+captures it before awaiting user lookup or command serialization. The resolver
+returns the command's display context (owner child or original caller fallback)
+only through the same exact acknowledgement match used for naming;
+the event and sensor call async_set_context before publishing the record. An
+unmatched app record gets a fresh Context with no user_id or parent_id. Physical
+records independently map their resolved credential owner rather than inheriting
+any earlier command context. The caller's HA account
+and the resolved named passcode owner remain distinct identities.
+
+
+The standard action does not transfer Matter Hub's stored userName or a
+trustworthy Google/Matter source. No bridge-specific name lookup is performed.
+See README's fallback table. Tests exercise the HA action, journal, both record
+listeners, nearby unrelated records, missing/ambiguous/reused identity, and
+integration diagnostics/log/state/storage privacy. Framework-level service
+logging is outside the integration's control.
+
+
+### Shared WebSocket attribution receiver
+
+See README for the version-one wire contract. `attribution_protocol.py` owns the
+shared `hass.data["lock_attribution"]` layout: `version: 1` and `handlers`, mapping
+entity IDs to synchronous `(user_id, action, context_id, source) -> bool` callbacks.
+This shared infrastructure is deliberately separate from per-entry runtime state.
+Receivers must use that same layout and join the existing command registrations;
+collisions are refused rather than overwriting another receiver. Incompatible
+registration disables metadata support without preventing lock control.
+
+`lock.py` captures the HA context before awaits, samples a matching credential's
+name during the original command, and journals only successful acknowledgements.
+The bounded, monotonic-expiring report index matches all operation fields and
+rejects absent/ambiguous acknowledgement identity and conflicting replay. Source
+updates notify the sensor and event entity for metadata correction, not another
+bolt command or event trigger. Account context remains the original caller's.
+The event timestamp is stable during a correction. Native text-sensor corrections
+still appear as state changes in Activity; no recorder/history manipulation or
+restart-duplication workaround is included.
+
+For sourced commands without a matching named credential, the person remains
+unknown; the controller label is exposed as `source` metadata and cannot name the
+HA bridge account owner as the person. Event attributes are recomputed through
+the public extra_state_attributes property without retriggering the event.
+
+### Method-agnostic credential-owner account badges
+
+`TtlockBleLogCredential.person_name` carries the raw resolved owner independently
+of localized formatting or method. `async_resolve` applies the same exact unique
+HA-user match to successful operations, using the shared operation-type sets in
+`operation_types.py`. Existing HA command badge contexts and report authorization
+remain unchanged; physical records receive an independently resolved fresh owner
+context. No source-label parsing, account-name normalization or previous-user
+fallback is used. Unknown and ambiguous names retain their existing context.
+
+Event and sensor dispatcher handlers await account lookup in receipt order using
+per-consumer locks, then publish once. Only app records can receive late correlated
+source reports. Their retained copies omit password/new_password; physical log
+records are not retained for this purpose. Failed/management records do not claim
+the named affected credential owner as the operator. Tests cover generic resolved
+methods, native Activity for keypad/card/fingerprint lock and unlock, unknown and
+duplicate names, different owners, delayed lookup ordering and PIN retention.
