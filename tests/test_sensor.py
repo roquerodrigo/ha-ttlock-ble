@@ -543,6 +543,7 @@ async def _record(hass, mac, record_type, *, minute=0, **fields) -> None:
         log_signal(mac),
         LogEntry(
             record_number=minute,
+            record_id=minute + 1,
             record_type=int(record_type),
             operate_date=dt.datetime(2026, 10, 28, 10, minute),  # noqa: DTZ001 — lock RTC is naive
             lock_battery=80,
@@ -596,7 +597,7 @@ async def test_last_unlocked_by_names_a_named_fingerprint(
     )
 
     state = hass.states.get(LAST_UNLOCKED_BY)
-    assert state.state == "Alice"
+    assert state.state == "Alice (via Fingerprint)"
     assert state.attributes["credential_type"] == "fingerprint"
     assert state.attributes["credential"] == "2752513"
     assert state.attributes["unlocked_at"] == "2026-10-28T10:00:00"
@@ -674,6 +675,8 @@ def _note_unlock(hass, mac, user_name) -> None:
             command=TtlockBleLockCommand.UNLOCK,
             lock_time=stamped_at,
             user_name=user_name,
+            uid=4242,
+            record_id=1,
         ),
     )
 
@@ -743,7 +746,7 @@ async def test_last_unlocked_by_ignores_what_is_not_an_unlock(
             hass, sample_virtual_key.lockMac, record_type, minute=minute, password="1"
         )
 
-    assert hass.states.get(LAST_UNLOCKED_BY).state == "Alice"
+    assert hass.states.get(LAST_UNLOCKED_BY).state == "Alice (via Fingerprint)"
 
 
 async def test_last_unlocked_by_ignores_an_older_unlock(
@@ -848,6 +851,7 @@ async def test_last_unlocked_by_survives_a_restart(
         "Alice",
         {
             "credential_type": "fingerprint",
+            "record_number": 100,
             "credential": "2752513",
             "unlocked_at": "2026-10-28T10:05:00",
         },
@@ -856,6 +860,7 @@ async def test_last_unlocked_by_survives_a_restart(
     state = hass.states.get(LAST_UNLOCKED_BY)
     assert state.state == "Alice"
     assert state.attributes["credential_type"] == "fingerprint"
+    assert state.attributes["record_number"] == 100
     assert state.attributes["credential"] == "2752513"
     assert state.attributes["unlocked_at"] == "2026-10-28T10:05:00"
 

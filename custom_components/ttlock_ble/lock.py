@@ -4,19 +4,28 @@ from __future__ import annotations
 
 import asyncio
 import time
+from copy import copy
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.lock import LockEntity
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.event import async_call_later
 
-from ttlock_ble import LockState, TTLockError
+from ttlock_ble import LockCommandResult, LockState, TTLockError
 
+from .account_badge import async_badge_context
+from .attribution_protocol import async_register_receiver
 from .connection import event_signal, state_signal
 from .const import DOMAIN, LOGGER
+from .credential_store import async_get_credential_store
+from .credential_type import TtlockBleCredentialType
 from .data import TtlockBleIssuedCommand
+from .data.known_credential import passcode_key
 from .entity import TtlockBleEntity
 from .lock_command import TtlockBleLockCommand
 
@@ -24,7 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Coroutine
     from datetime import datetime
 
-    from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+    from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
     from ttlock_ble import LockEvent, VirtualKey
@@ -48,7 +57,7 @@ LOG_FETCH_DELAY_SECONDS = 5.0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,  # noqa: ARG001
+    hass: HomeAssistant,  # noqa: ARG001 -- HA platform signature
     entry: TtlockBleConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -158,6 +167,31 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             ),
         )
         self.async_on_remove(self._async_cancel_settle_timer)
+        try:
+            remove_receiver = async_register_receiver(
+                self.hass, self.entity_id, self._report_attribution
+            )
+        except ValueError:
+            LOGGER.warning(
+                "Lock attribution registry unavailable for %s", self.entity_id
+            )
+        else:
+            self.async_on_remove(remove_receiver)
+        self.async_on_remove(lambda: self._command_journal.forget(self._key.lockMac))
+
+    @callback
+    def _report_attribution(
+        self, user_id: str, action: str, context_id: str, source: str
+    ) -> bool:
+        """Attach caller metadata to an exact successful operation only."""
+        accepted = self._command_journal.report(
+            self._key.lockMac, user_id, action, context_id, source
+        )
+        if accepted:
+            async_dispatcher_send(
+                self.hass, f"{DOMAIN}_attribution_{self._key.lockMac}"
+            )
+        return accepted
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -262,15 +296,34 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             observed_at=time.monotonic() if observed_at is None else observed_at,
         )
 
-    async def async_lock(self, **kwargs: Any) -> None:  # noqa: ARG002
+    async def async_lock(self, **kwargs: Any) -> None:
         """Send LOCK over the persistent BLE connection."""
-        await self._async_run_command(TtlockBleLockCommand.LOCK)
+        code = kwargs.pop("code", None)
+        digest = self._passcode_digest(code if isinstance(code, str) else None)
+        del code
+        await self._async_run_command(TtlockBleLockCommand.LOCK, passcode_digest=digest)
 
-    async def async_unlock(self, **kwargs: Any) -> None:  # noqa: ARG002
-        """Send UNLOCK over the persistent BLE connection."""
-        await self._async_run_command(TtlockBleLockCommand.UNLOCK)
+    async def async_unlock(self, **kwargs: Any) -> None:
+        """Unlock through the standard HA action with Home Assistant as its source."""
+        code = kwargs.pop("code", None)
+        digest = self._passcode_digest(code if isinstance(code, str) else None)
+        del code
+        await self._async_run_command(
+            TtlockBleLockCommand.UNLOCK,
+            passcode_digest=digest,
+        )
 
-    async def _async_run_command(self, action: TtlockBleLockCommand) -> None:
+    def _passcode_digest(self, code: str | None) -> str | None:
+        if code is None or not code.isascii() or not code.isdigit():
+            return None
+        return passcode_key(self._key.lockMac, code)
+
+    async def _async_run_command(
+        self,
+        action: TtlockBleLockCommand,
+        *,
+        passcode_digest: str | None = None,
+    ) -> None:
         """
         Dispatch the BLE command, optimistically update state, refresh.
 
@@ -293,7 +346,20 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
         already confirmed the command, which the caller of the service
         has no reason to sit through.
         """
-        user_name = await self._async_calling_user_name()
+        # Context.__copy__ keeps IDs but drops the service event and its raw code.
+        command_context = copy(self._context) if self._context is not None else None
+        store = await async_get_credential_store(self.hass)
+        person_name = (
+            store.name_of(
+                self._key.lockMac, TtlockBleCredentialType.PASSCODE, passcode_digest
+            )
+            if passcode_digest is not None
+            else None
+        )
+        badge_context = await async_badge_context(
+            self.hass, person_name, command_context
+        )
+        user_name = await self._async_calling_user_name(command_context)
         async with self._command_lock:
             self._async_cancel_settle_timer()
             self._set_in_flight(action)
@@ -313,17 +379,24 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                 msg = f"Failed to {action} {self._key.lockMac}: {exc}"
                 raise HomeAssistantError(msg) from exc
             else:
-                # Without the lock's clock there is nothing precise enough to
-                # tell this command's record from an official-app one.
-                if lock_time is not None:
-                    self._command_journal.note(
-                        self._key.lockMac,
-                        TtlockBleIssuedCommand(
-                            command=action,
-                            lock_time=lock_time,
-                            user_name=user_name,
-                        ),
-                    )
+                # Keep acknowledgement identity with the caller metadata.
+                # The clock alone is never sufficient to name a log record.
+                result = self._connection.last_command_result
+                identity = result if isinstance(result, LockCommandResult) else None
+                self._command_journal.note(
+                    self._key.lockMac,
+                    TtlockBleIssuedCommand(
+                        command=action,
+                        lock_time=lock_time,
+                        user_name=user_name,
+                        context=command_context,
+                        person_name=person_name,
+                        badge_context=badge_context,
+                        uid=identity.uid if identity is not None else None,
+                        record_id=identity.record_id if identity is not None else None,
+                        passcode_key=passcode_digest,
+                    ),
+                )
                 self._attr_is_locked = action is TtlockBleLockCommand.LOCK
                 self._observed_at = time.monotonic()
                 self._settle_until = self._observed_at + COMMAND_SETTLE_SECONDS
@@ -348,11 +421,11 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             "refresh_after_command",
         )
 
-    async def _async_calling_user_name(self) -> str | None:
+    async def _async_calling_user_name(self, context: Context | None) -> str | None:
         """Return the name of the user whose service call is being served."""
-        if self._context is None or self._context.user_id is None:
+        if context is None or context.user_id is None:
             return None
-        user = await self.hass.auth.async_get_user(self._context.user_id)
+        user = await self.hass.auth.async_get_user(context.user_id)
         return None if user is None else user.name
 
     def _async_create_tracked_task(

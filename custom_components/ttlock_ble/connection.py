@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from homeassistant.components.bluetooth import async_ble_device_from_address
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ttlock_ble import TTLockClient, TTLockError
+from ttlock_ble import LockCommandResult, TTLockClient, TTLockError
 
 from .connection_quality import TtlockBleConnectionQuality
 from .const import DOMAIN, LOGGER
@@ -121,11 +121,17 @@ class TtlockBleConnection:
         self._on_records_seen = cursor.on_move
         self._broadcast_connected = False
         self._quality = TtlockBleConnectionQuality()
+        self._last_command_result: LockCommandResult | None = None
 
     @property
     def key(self) -> VirtualKey:
         """Return the `VirtualKey` this connection wraps."""
         return self._key
+
+    @property
+    def last_command_result(self) -> LockCommandResult | None:
+        """Return the identity acknowledged for the last successful bolt command."""
+        return self._last_command_result
 
     @property
     def quality(self) -> TtlockBleConnectionQuality:
@@ -484,14 +490,21 @@ class TtlockBleConnection:
             if client is None:
                 msg = f"Lock {self._key.lockMac} not reachable via Bluetooth"
                 raise TTLockError(msg)
+            self._last_command_result = None
             try:
                 if action == "lock":
-                    await client.lock()
+                    self._last_command_result = await client.lock()
                 elif action == "unlock":
-                    await client.unlock()
+                    self._last_command_result = await client.unlock()
                 else:
                     await client.set_lock_sound(enabled=action == "sound_on")
                 if action in ("lock", "unlock"):
+                    result = self._last_command_result
+                    if (
+                        isinstance(result, LockCommandResult)
+                        and result.lock_time is not None
+                    ):
+                        return result.lock_time
                     try:
                         return await client.get_lock_time()
                     except Exception as exc:  # noqa: BLE001
