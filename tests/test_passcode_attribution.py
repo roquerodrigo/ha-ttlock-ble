@@ -273,8 +273,8 @@ async def test_google_source_does_not_inherit_the_bridge_accounts_person_name(
         context=Context(user_id=hass_admin_user.id),
     )
     await _record(hass, sample_virtual_key.lockMac)
-    assert _sensor(hass).state == "unknown"
-    assert _event(hass).attributes.get("credential_name") is None
+    assert _sensor(hass).state == "Google"
+    assert _event(hass).attributes["credential_name"] == "Google"
 
 
 async def test_google_source_cannot_name_an_unmatched_or_reused_record(
@@ -632,22 +632,28 @@ async def test_ambiguous_identity_does_not_inherit_account_context(
     assert "context_user_id" not in latest[0]
 
 
-async def test_identical_label_and_time_cannot_keep_previous_account_context(
-    hass, setup_integration, sample_virtual_key, mock_ttlock_connection, hass_admin_user
+@pytest.mark.parametrize("source", ["Google", "unknown"])
+async def test_source_display_cannot_keep_previous_account_context(
+    hass,
+    setup_integration,
+    sample_virtual_key,
+    mock_ttlock_connection,
+    hass_admin_user,
+    source,
 ):
     original = Context(user_id=hass_admin_user.id)
     await _unlock(
         hass,
         mock_ttlock_connection,
         code=None,
-        source="Google",
+        source=source,
         context=original,
     )
     await _record(hass, sample_virtual_key.lockMac)
-    assert _sensor(hass).state == "unknown"
+    assert _sensor(hass).state == source
     assert _sensor(hass).context.user_id == hass_admin_user.id
-    # An unrelated app record has the same unknown person and RTC timestamp,
-    # but must not inherit the preceding service caller's account.
+    # Even a controller named "unknown" cannot make an unrelated record with
+    # the same label/RTC inherit the preceding service caller's account.
     await _record(
         hass, sample_virtual_key.lockMac, record_number=2, record_id=101, uid=1234
     )

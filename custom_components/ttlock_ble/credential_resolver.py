@@ -216,11 +216,8 @@ class TtlockBleCredentialResolver:
         if issued is not None:
             if issued.source is None and issued.user_name is not None:
                 return self._display_name(issued.user_name, "home_assistant")
-            return (
-                None
-                if issued.source is not None
-                else self._method_labels["home_assistant"]
-            )
+            # An accepted report identifies the controller, not a person.
+            return issued.source or self._method_labels["home_assistant"]
         if record.uid == 0:
             return HOME_ASSISTANT_NAME
         return None

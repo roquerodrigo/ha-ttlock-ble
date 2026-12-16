@@ -577,7 +577,7 @@ async def test_ambiguous_same_context_is_refused(
 
 
 @pytest.mark.parametrize("code", [None, "wrong-pin", PIN])
-async def test_unknown_person_stays_unknown_with_source(
+async def test_unknown_person_displays_verified_source(
     ws, hass, mock_ttlock_connection, code
 ):
     # No named credential exists, even when a code is supplied.
@@ -589,9 +589,9 @@ async def test_unknown_person_stays_unknown_with_source(
     await _record(hass)
     sensor = hass.states.get("sensor.front_door_last_unlocked_by")
     event = next(s for s in hass.states.async_all("event"))
-    assert sensor.state == "unknown"
+    assert sensor.state == "Google"
     assert sensor.attributes["source"] == "Google"
-    assert event.attributes.get("credential_name") is None
+    assert event.attributes["credential_name"] == "Google"
     assert event.attributes["source"] == "Google"
 
 

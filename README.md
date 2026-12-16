@@ -230,7 +230,7 @@ match, but a different log row cannot reuse it.
 | --- | --- |
 | Exact acknowledgement match and a named supplied passcode | `Name (via Home Assistant)` |
 | Exact match and source report, named supplied passcode | `Name (via Source)` |
-| Exact match and source report, no named supplied passcode | `unknown`; source retained in a separate attribute |
+| Exact match and source report, no named supplied passcode | `Source`; source also retained in a separate attribute |
 | Exact match without source report, no named code, authenticated HA user known | `HA user (via Home Assistant)` |
 | Exact match, no named code or HA user | `Home Assistant` |
 | Missing, ambiguous or reused acknowledgement identity | No personal name; `unknown` sensor and no event credential name for an ordinary app UID |
@@ -289,9 +289,10 @@ Source labels are trimmed strings of 1-128 characters without control/format
 characters. Labels are generic authenticated caller claims, not proof of a Google
 identity. The report contains no PIN, hash or credential name. Any original action
 `code` is resolved against existing named TTLock credentials while the command is
-processed; the source never changes that person's name. Without a named code match, a
-sourced operation keeps the person unknown and exposes source separately. No Matter stored username
-is transferred. Standard HA user attribution and keypad/app records retain their
+processed; the source never changes that person's name. Without a named code match,
+an acknowledged sourced operation displays the controller source alone (for example,
+`Google`), while the person remains unidentified. This fallback does not assign
+an HA account or identify a Google user. No Matter stored username is transferred. Standard HA user attribution and keypad/app records retain their
 existing separate paths.
 
 Acknowledged report targets are kept in memory for 120 seconds, with at most 256

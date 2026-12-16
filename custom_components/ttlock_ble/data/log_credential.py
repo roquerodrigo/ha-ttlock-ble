@@ -18,7 +18,8 @@ class TtlockBleLogCredential:
 
     Each part is `None` when the record does not carry it: `identifier`
     is withheld for passcodes, since the value would be the door code
-    itself, and `name` is only known for what the user named.
+    itself. `name` is the display label: a resolved person's name and method,
+    or the verified controller source when no person is known.
     Context belongs only to an exactly matched HA command, never to a
     credential name or an unmatched app/physical record.
     """

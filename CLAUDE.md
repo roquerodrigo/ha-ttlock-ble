@@ -268,8 +268,9 @@ still appear as state changes in Activity; no recorder/history manipulation or
 restart-duplication workaround is included.
 
 For sourced commands without a matching named credential, the person remains
-unknown; the controller label is exposed as `source` metadata and cannot name the
-HA bridge account owner as the person. Event attributes are recomputed through
+unidentified. The verified controller label is the display fallback (for example,
+`Google`) and remains available in `source` metadata. It does not identify a Google
+user or select an HA account. Named credentials keep `Name (via Source)`. Event attributes are recomputed through
 the public extra_state_attributes property without retriggering the event.
 
 Credential names and HA account identities remain separate: credential names
