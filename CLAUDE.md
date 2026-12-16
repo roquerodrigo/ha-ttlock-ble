@@ -231,12 +231,11 @@ method.
 
 The issued command retains a detached copy of the original HA Context IDs in memory, without the originating service event or raw code. The lock
 captures it before awaiting user lookup or command serialization. The resolver
-returns the command's display context (owner child or original caller fallback)
-only through the same exact acknowledgement match used for naming;
+returns the original command context only through the same exact acknowledgement match used for naming;
 the event and sensor call async_set_context before publishing the record. An
 unmatched app record gets a fresh Context with no user_id or parent_id. Physical
-records independently map their resolved credential owner rather than inheriting
-any earlier command context. The caller's HA account
+records get a fresh context without an HA user, never a name-based account match
+or any earlier command context. The caller's HA account
 and the resolved named passcode owner remain distinct identities.
 
 
@@ -273,20 +272,5 @@ unknown; the controller label is exposed as `source` metadata and cannot name th
 HA bridge account owner as the person. Event attributes are recomputed through
 the public extra_state_attributes property without retriggering the event.
 
-### Method-agnostic credential-owner account badges
-
-`TtlockBleLogCredential.person_name` carries the raw resolved owner independently
-of localized formatting or method. `async_resolve` applies the same exact unique
-HA-user match to successful operations, using the shared operation-type sets in
-`operation_types.py`. Existing HA command badge contexts and report authorization
-remain unchanged; physical records receive an independently resolved fresh owner
-context. No source-label parsing, account-name normalization or previous-user
-fallback is used. Unknown and ambiguous names retain their existing context.
-
-Event and sensor dispatcher handlers await account lookup in receipt order using
-per-consumer locks, then publish once. Only app records can receive late correlated
-source reports. Their retained copies omit password/new_password; physical log
-records are not retained for this purpose. Failed/management records do not claim
-the named affected credential owner as the operator. Tests cover generic resolved
-methods, native Activity for keypad/card/fingerprint lock and unlock, unknown and
-duplicate names, different owners, delayed lookup ordering and PIN retention.
+Credential names and HA account identities remain separate: credential names
+control display only. No credential-to-account name lookup is performed.

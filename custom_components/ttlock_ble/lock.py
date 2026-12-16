@@ -18,7 +18,6 @@ from homeassistant.helpers.event import async_call_later
 
 from ttlock_ble import LockCommandResult, LockState, TTLockError
 
-from .account_badge import async_badge_context
 from .attribution_protocol import async_register_receiver
 from .connection import event_signal, state_signal
 from .const import DOMAIN, LOGGER
@@ -356,9 +355,6 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             if passcode_digest is not None
             else None
         )
-        badge_context = await async_badge_context(
-            self.hass, person_name, command_context
-        )
         user_name = await self._async_calling_user_name(command_context)
         async with self._command_lock:
             self._async_cancel_settle_timer()
@@ -391,7 +387,6 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                         user_name=user_name,
                         context=command_context,
                         person_name=person_name,
-                        badge_context=badge_context,
                         uid=identity.uid if identity is not None else None,
                         record_id=identity.record_id if identity is not None else None,
                         passcode_key=passcode_digest,

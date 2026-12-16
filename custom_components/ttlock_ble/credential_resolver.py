@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING, Self
 
 from homeassistant.helpers.translation import async_get_translations
 
 from ttlock_ble import LogOperate
 
-from .account_badge import async_badge_context
 from .const import DOMAIN
 from .credential_type import TtlockBleCredentialType
 from .data import TtlockBleEnrolledFingerprint, TtlockBleLogCredential
 from .data.known_credential import passcode_key
 from .lock_command import TtlockBleLockCommand
-from .operation_types import LOCK_RECORD_TYPES, UNLOCK_RECORD_TYPES
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -144,37 +141,7 @@ class TtlockBleCredentialResolver:
             name=self._name_of(mac, record, credential_type, key),
             context=self._context_of(mac, record),
             source=self._source_of(mac, record),
-            person_name=self._person_name_of(mac, record, credential_type, key),
         )
-
-    async def async_resolve(
-        self, hass: HomeAssistant, mac: str, record: LogEntry
-    ) -> TtlockBleLogCredential:
-        """Resolve any successful credential method's owner independently."""
-        credential = self.resolve(mac, record)
-        if credential.context is not None or record.record_type not in (
-            UNLOCK_RECORD_TYPES | LOCK_RECORD_TYPES
-        ):
-            return credential
-        context = await async_badge_context(hass, credential.person_name, None)
-        return replace(credential, context=context)
-
-    def _person_name_of(
-        self,
-        mac: str,
-        record: LogEntry,
-        kind: TtlockBleCredentialType | None,
-        key: str | None,
-    ) -> str | None:
-        if kind is not None and key is not None:
-            return self._credentials.name_of(mac, kind, key)
-        command = BLE_APP_RECORD_COMMANDS.get(record.record_type)
-        if command is None:
-            return None
-        issued = self._commands.find_record(
-            mac, command, record.uid, record.record_id, record.record_number
-        )
-        return issued.person_name if issued is not None else None
 
     def _context_of(self, mac: str, record: LogEntry) -> Context | None:
         """Return a caller context only for an exactly matched BLE command."""
@@ -184,7 +151,7 @@ class TtlockBleCredentialResolver:
         issued = self._commands.find_record(
             mac, command, record.uid, record.record_id, record.record_number
         )
-        return (issued.badge_context or issued.context) if issued is not None else None
+        return issued.context if issued is not None else None
 
     def _source_of(self, mac: str, record: LogEntry) -> str | None:
         command = BLE_APP_RECORD_COMMANDS.get(record.record_type)

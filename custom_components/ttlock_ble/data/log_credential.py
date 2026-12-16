@@ -28,4 +28,3 @@ class TtlockBleLogCredential:
     name: str | None
     context: Context | None = None
     source: str | None = None
-    person_name: str | None = None

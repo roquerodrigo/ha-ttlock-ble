@@ -245,13 +245,12 @@ integration logs or integration diagnostics. The journal keeps only a digest;
 the digest helper does not cache raw PIN arguments. Home Assistant or a calling
 bridge may separately retain or log the service payload under its own settings.
 
-The journal preserves the original Home Assistant command context, including
-its submitting account and parent. Published sensor/event entries may use a
-child context for an exact, unique credential-owner account match (see account
-badges below); otherwise they retain the original context. The bridge remains
-the authenticated caller for permission and report matching. Physical operations
-resolve their own credential owner; unmatched, ambiguous or reused app records
-receive no preceding command's badge. Context is kept only in memory and is not guessed after a restart.
+The journal and exactly matched sensor/event entries preserve the original Home
+Assistant command context, including its submitting account and parent. Credential
+names affect display only: no HA account is selected by matching a credential's
+name. Physical and unmatched app records receive a fresh context without a user
+or parent, never the previous command's account. Context stays in memory and is
+not guessed after a restart.
 
 Last unlocked by keeps its value across restarts. Its attributes are
 `credential_type`, `credential`, `unlocked_at` and `record_number`. The record
@@ -472,27 +471,3 @@ workflow, and [CODE_STYLE.md](CODE_STYLE.md) for the code conventions.
 
 [MIT](LICENSE)
 <!-- ha-marketplace:exclude-end -->
-
-### Home Assistant account badges
-
-Every successful lock/unlock record with an independently resolved credential
-owner uses the same account-badge rule, regardless of method. TTLock BLE looks for
-one HA account whose name equals the owner's name exactly. Matching is
-case-sensitive and does not trim or normalize names. With no match or multiple
-matches, the entry retains its submitting account; physical operations without a
-submitting HA account keep no badge. Unknown identities and arbitrary source
-labels cannot select an account. Methods with no identifiable/named credential
-remain unknown; this does not add hardware credential support.
-
-An HA-issued operation keeps its original command context and report authorization.
-When its matched owner differs from the submitting account, the published entry
-uses a child context parented to the original command. A physical operation maps
-its own resolved owner to a fresh entry context, never a previous command's user.
-No HA account permissions are granted by this display rule. Failed attempts and
-credential-management records do not identify an affected credential's owner as
-the operator.
-
-Account lookup occurs before publication. Each sensor/event consumer preserves
-receipt order across that lookup. Physical records containing a PIN are not kept
-for later source corrections; only app records that can receive a correlated
-report are retained, with password fields removed.

@@ -25,8 +25,6 @@ class TtlockBleIssuedCommand:
     automation. `passcode_key` is a digest of a supplied unlock code, so a
     controller's named passcode can be resolved without retaining its code.
     The original HA context is kept only in this in-memory journal.
-    `badge_context` optionally supplies a child entry context for one exact
-    credential-owner account match; it never replaces command authorization.
     `source` is an optional validated public label supplied by the caller;
     `None` means the normal Home Assistant action, not a remote identity.
     """
@@ -42,5 +40,4 @@ class TtlockBleIssuedCommand:
     source: str | None = None
     context: Context | None = None
     person_name: str | None = None
-    badge_context: Context | None = None
     acknowledged_at: float = field(default=0.0, compare=False)
