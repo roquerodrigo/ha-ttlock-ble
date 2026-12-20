@@ -106,7 +106,7 @@ added with its key. Each lock is added on its own.
 | Lock MAC address          | In the form `AA:BB:CC:DD:EE:FF`                               |                    |
 | AES key                   | 16 bytes of hex, continuous or separated (`2c,3d,...`)        |                    |
 | Unlock key                | Digits, as your setup tool produced them                      |                    |
-| Admin passcode (optional) | Digits. Enables admin features and clock correction          |                    |
+| Admin passcode (optional) | Digits. Enables the admin features and clock correction       |                    |
 | Name (optional)           | A name for the lock                                           | `TTLock` + the MAC |
 | Protocol type             | Part of the header the lock expects, from 0 to 255            | 5                  |
 | Protocol version          | Part of the header the lock expects, from 0 to 255            | 3                  |
@@ -196,8 +196,9 @@ was deleted or expired, or that all passcodes were cleared. With an admin
 key, the passcodes the lock lists appear too.
 
 The fingerprint and card entities, the counts, the Refresh credentials
-button and the Sound switch need the admin key of the TTLock account that
-set up the lock. A lock added with a manually entered key does not get them.
+button and the Sound switch need an admin key: the admin key of the TTLock
+account that set up the lock, or a manually entered key with its admin
+passcode.
 Fingerprints and cards appear on locks that support them, and come and go
 as the lock lists them. Home Assistant reads the lists at most every 30
 minutes, on a connection opened for something else. Press
