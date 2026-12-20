@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.13.3](https://github.com/roquerodrigo/ha-ttlock-ble/compare/v3.13.2...v3.13.3) (2026-12-20)
+
+Manual keys with an admin passcode now unlock admin features, unknown lock positions are retried, and ttlock-ble is updated to 0.4.1.
+
+### Improvements
+
+- Updated ttlock-ble to 0.4.1, so debug logs no longer print the decrypted operation log, which could contain keypad passcodes. ([#200](https://github.com/roquerodrigo/ha-ttlock-ble/pull/200))
+
+### Bug fixes
+
+- A lock whose bolt position was unknown after startup is now retried over Bluetooth up to three times, five minutes apart, instead of staying unknown until reload. ([#195](https://github.com/roquerodrigo/ha-ttlock-ble/pull/195))
+- Locks added with a manually entered key and an admin passcode now get the Sound switch, Refresh credentials button, fingerprint and card counts, and credential name entities. ([#197](https://github.com/roquerodrigo/ha-ttlock-ble/pull/197))
+- An unreachable TTLock cloud is still reported as a connection failure during setup, now through the updated ttlock-ble library. ([#200](https://github.com/roquerodrigo/ha-ttlock-ble/pull/200))
+
 ## [3.13.2](https://github.com/roquerodrigo/ha-ttlock-ble/compare/v3.13.1...v3.13.2) (2026-12-15)
 
 Requires Home Assistant 2026.12.2, fixes cloud error handling on that version, and makes clock correction and record attribution more reliable.
