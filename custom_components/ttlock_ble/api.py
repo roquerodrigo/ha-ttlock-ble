@@ -10,11 +10,9 @@ client stays with the caller.
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-import httpx2
-
-from ttlock_ble import CLOUD_APPS, CloudError, TTLockCloud
+from ttlock_ble import CLOUD_APPS, CloudConnectionError, CloudError, TTLockCloud
 
 from .const import CLOUD_ERR_NEW_DEVICE_LOGIN, HTTP_STATUS_UNAUTHORIZED
 from .exceptions import (
@@ -25,7 +23,7 @@ from .exceptions import (
 )
 
 if TYPE_CHECKING:
-    import httpx
+    import httpx2
 
     from ttlock_ble import VirtualKey
 
@@ -35,12 +33,7 @@ class TtlockBleApiClient:
 
     def __init__(self, *, httpx_client: httpx2.AsyncClient, cloud_app: str) -> None:
         """Bind to an HA-managed `httpx2.AsyncClient`, signing in as `cloud_app`."""
-        # The SDK annotates the httpx client; it only calls `post` on it, which
-        # httpx2, the client Home Assistant hands out, offers unchanged.
-        self._cloud = TTLockCloud.for_app(
-            CLOUD_APPS[cloud_app],
-            client=cast("httpx.AsyncClient", httpx_client),
-        )
+        self._cloud = TTLockCloud.for_app(CLOUD_APPS[cloud_app], client=httpx_client)
 
     async def async_login(self, username: str, password: str) -> None:
         """Discover the regional endpoint and log into the TTLock cloud."""
@@ -50,9 +43,6 @@ class TtlockBleApiClient:
             await self._cloud.login(username, password)
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx2.HTTPError as exc:
-            msg = f"Failed to reach TTLock cloud: {exc}"
-            raise TtlockBleApiClientCommunicationError(msg) from exc
 
     async def async_request_verification_code(self, account: str) -> None:
         """Ask the cloud to email a new-device-login code to `account`."""
@@ -60,9 +50,6 @@ class TtlockBleApiClient:
             await self._cloud.request_login_verification_code(account)
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx2.HTTPError as exc:
-            msg = f"Failed to reach TTLock cloud: {exc}"
-            raise TtlockBleApiClientCommunicationError(msg) from exc
 
     async def async_validate_new_device_and_login(
         self,
@@ -76,9 +63,6 @@ class TtlockBleApiClient:
             await self._cloud.login(username, password)
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx2.HTTPError as exc:
-            msg = f"Failed to reach TTLock cloud: {exc}"
-            raise TtlockBleApiClientCommunicationError(msg) from exc
 
     async def async_list_keys(self) -> list[VirtualKey]:
         """Page through `/check/syncDataPage` and return every key for this user."""
@@ -86,19 +70,17 @@ class TtlockBleApiClient:
             return await self._cloud.list_keys()
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
-        except httpx2.HTTPError as exc:
-            msg = f"Failed to reach TTLock cloud: {exc}"
-            raise TtlockBleApiClientCommunicationError(msg) from exc
 
     @staticmethod
     def _classify_cloud_error(exc: CloudError) -> TtlockBleApiClientError:
         """
         Map a `CloudError` onto the integration's exception hierarchy.
 
-        The SDK raises `CloudError` for two distinct things: the cloud
+        The SDK raises `CloudError` for three distinct things: a request
+        that never got an answer (`CloudConnectionError`), the cloud
         answering with a non-zero `errcode`, and any HTTP status at or
         above 400 whose body it could not parse (which it reports as
-        `http_status`). Only the first says anything about the
+        `http_status`). Only the `errcode` says anything about the
         credentials. Treating both as an authentication failure — the
         previous behaviour — told users to rotate a working password
         during a cloud outage or a rate limit, and looped reauth.
@@ -107,6 +89,8 @@ class TtlockBleApiClient:
         the config flow shows as "unknown" rather than blaming the
         password.
         """
+        if isinstance(exc, CloudConnectionError):
+            return TtlockBleApiClientCommunicationError(str(exc))
         body = exc.body
         status = body.get("http_status")
         if isinstance(status, int):

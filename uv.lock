@@ -1163,7 +1163,7 @@ dev = [
     { name = "pytest-cov", specifier = "==7.1.0" },
     { name = "pytest-homeassistant", specifier = "==2026.12.2" },
     { name = "serialx", specifier = "==1.15.1" },
-    { name = "ttlock-ble", specifier = "==0.3.7" },
+    { name = "ttlock-ble", specifier = "==0.4.1" },
 ]
 lint = [
     { name = "mypy", specifier = "==2.4.1" },
@@ -2767,17 +2767,17 @@ wheels = [
 
 [[package]]
 name = "ttlock-ble"
-version = "0.3.7"
+version = "0.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bleak" },
     { name = "bleak-retry-connector" },
     { name = "cryptography" },
-    { name = "httpx" },
+    { name = "httpx2" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6b/29/7331b194f63b31f34d2a7bea5532bdb471bd4c2a502e4f5d8cbaeb66745f/ttlock_ble-0.3.7.tar.gz", hash = "sha256:f7e20878c10c92a579404e26d4a3d0114b04d16ef71d03906a34e74766528fe3", size = 120590, upload-time = "2026-11-26T19:08:49.205Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2f/bd/caa90abefd9d59bc37b47d6e05c7d9609420f22ea0b9d14c28f78dab397a/ttlock_ble-0.4.1.tar.gz", hash = "sha256:f530e3012bf00f9a958be4cc53c7445909a8217106a454ce7b740b04e7926b86", size = 121697, upload-time = "2026-12-20T20:14:20.671Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/a2/3bf6d64564d821ef2c5e3632c3521960b862cce98a2c49541ba2e453c16c/ttlock_ble-0.3.7-py3-none-any.whl", hash = "sha256:a11e4df818ae2c518fe43a113a45973c5b0ba461649d0b280ebe179eb6a85276", size = 165371, upload-time = "2026-11-26T19:08:47.846Z" },
+    { url = "https://files.pythonhosted.org/packages/79/ce/eb582bdb736b62bf71cf215dec25569e888694aee4f3ef6b74de38642622/ttlock_ble-0.4.1-py3-none-any.whl", hash = "sha256:b25205a73f1139e5261e026352d6e9b5b4986a7b12df560b50a7cf61c4a3d857", size = 166729, upload-time = "2026-12-20T20:14:19.342Z" },
 ]
 
 [[package]]

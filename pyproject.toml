@@ -21,7 +21,7 @@ dev = [
     "pytest-cov==7.1.0",
     "pytest-homeassistant==2026.12.2",
     "serialx==1.15.1",
-    "ttlock-ble==0.3.7",
+    "ttlock-ble==0.4.1",
 ]
 lint = [
     "ruff==0.17.7",

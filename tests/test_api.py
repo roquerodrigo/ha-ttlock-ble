@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
 import pytest
-from ttlock_ble import CLOUD_APPS, CloudError
+from ttlock_ble import CLOUD_APPS, CloudConnectionError, CloudError
 
 from custom_components.ttlock_ble.api import TtlockBleApiClient
 from custom_components.ttlock_ble.exceptions import (
@@ -86,9 +86,17 @@ async def test_login_maps_other_cloud_error_to_auth(mock_cloud: MagicMock) -> No
         await _client(mock_cloud).async_login("u", "p")
 
 
-async def test_login_maps_httpx_error_to_communication(mock_cloud: MagicMock) -> None:
-    mock_cloud.login = AsyncMock(side_effect=httpx2.ConnectError("no route"))
-    with pytest.raises(TtlockBleApiClientCommunicationError, match="Failed to reach"):
+async def test_login_maps_connection_error_to_communication(
+    mock_cloud: MagicMock,
+) -> None:
+    mock_cloud.login = AsyncMock(
+        side_effect=CloudConnectionError(
+            {"message": "Failed to reach the TTLock cloud: no route"}
+        )
+    )
+    with pytest.raises(
+        TtlockBleApiClientCommunicationError, match="Failed to reach the TTLock cloud"
+    ):
         await _client(mock_cloud).async_login("u", "p")
 
 
@@ -111,11 +119,11 @@ async def test_request_verification_code_unclassifiable_error_stays_generic(
     assert type(raised.value) is TtlockBleApiClientError
 
 
-async def test_request_verification_code_httpx_error_becomes_communication(
+async def test_request_verification_code_connection_error_becomes_communication(
     mock_cloud: MagicMock,
 ) -> None:
     mock_cloud.request_login_verification_code = AsyncMock(
-        side_effect=httpx2.ReadTimeout("slow"),
+        side_effect=CloudConnectionError({"message": "unreachable"}),
     )
     with pytest.raises(TtlockBleApiClientCommunicationError):
         await _client(mock_cloud).async_request_verification_code("x")
@@ -142,11 +150,11 @@ async def test_validate_new_device_rejected_code_becomes_auth(
         )
 
 
-async def test_validate_new_device_httpx_error_becomes_communication(
+async def test_validate_new_device_connection_error_becomes_communication(
     mock_cloud: MagicMock,
 ) -> None:
     mock_cloud.validate_new_device = AsyncMock(
-        side_effect=httpx2.ConnectError("no dns")
+        side_effect=CloudConnectionError({"message": "unreachable"})
     )
     with pytest.raises(TtlockBleApiClientCommunicationError):
         await _client(mock_cloud).async_validate_new_device_and_login("u", "p", "1")
@@ -169,10 +177,12 @@ async def test_list_keys_expired_session_becomes_auth(mock_cloud: MagicMock) -> 
         await _client(mock_cloud).async_list_keys()
 
 
-async def test_list_keys_httpx_error_becomes_communication(
+async def test_list_keys_connection_error_becomes_communication(
     mock_cloud: MagicMock,
 ) -> None:
-    mock_cloud.list_keys = AsyncMock(side_effect=httpx2.ConnectError("x"))
+    mock_cloud.list_keys = AsyncMock(
+        side_effect=CloudConnectionError({"message": "unreachable"})
+    )
     with pytest.raises(TtlockBleApiClientCommunicationError):
         await _client(mock_cloud).async_list_keys()
 
@@ -205,3 +215,11 @@ def test_classify_still_detects_the_2fa_errcode() -> None:
         CloudError({"errorCode": -1014, "errmsg": "new device"}),
     )
     assert isinstance(classified, TtlockBleApiClientVerificationRequiredError)
+
+
+def test_classify_maps_an_unreachable_cloud_to_communication() -> None:
+    """A request that never got an answer is an outage, not a wrong password."""
+    classified = TtlockBleApiClient._classify_cloud_error(
+        CloudConnectionError({"message": "Failed to reach the TTLock cloud"}),
+    )
+    assert isinstance(classified, TtlockBleApiClientCommunicationError)
