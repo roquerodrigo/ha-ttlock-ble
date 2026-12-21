@@ -379,3 +379,20 @@ workflow, and [CODE_STYLE.md](CODE_STYLE.md) for the code conventions.
 
 [MIT](LICENSE)
 <!-- ha-marketplace:exclude-end -->
+
+### Explicit credential accounts
+
+Optionally open the integration's **Configure** dialog and enable **Assign
+credential accounts**. Choose a known fingerprint, card or passcode, then choose
+an active Home Assistant account. Leave the account empty to remove an assignment.
+Nothing is assigned automatically, even when a credential name equals an account
+name. This setting does not change the credential name, its PIN, or lock access.
+
+Successful credential lock/unlock Activity entries use the explicitly chosen
+account as their published `context.user_id`. Automations checking that field
+will therefore see the chosen account; this is an attribution setting, not proof
+that the account authenticated the physical operation. Failed and verification-only
+records, unmapped credentials, missing/inactive/system accounts and app commands
+keep their existing context. Names and event attributes remain unchanged. Deleted
+credentials lose their assignments; renaming a credential or account does not
+reassign it by name. No Matter Hub or controller-source receiver is involved.

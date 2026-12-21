@@ -113,12 +113,34 @@
         "title": "TTLock BLE options",
         "description": "Behaviour for this entry.",
         "data": {
-          "permanent_connection": "Permanent connection"
+          "permanent_connection": "Permanent connection",
+          "manage_accounts": "Assign credential accounts"
         },
         "data_description": {
           "permanent_connection": "Hold a BLE session open and reopen it the moment it drops. Off, the lock is connected to only to run a command or to read records it says it has; state and battery come from its advertisements, which cost no session at all. On, commands answer immediately, at the cost of the lock's battery."
         }
+      },
+      "credential": {
+        "title": "Choose a credential",
+        "description": "Assign a Home Assistant account to one credential. No association is made by name.",
+        "data": {
+          "credential": "Credential"
+        }
+      },
+      "account": {
+        "title": "Assign Home Assistant account",
+        "description": "This changes the user context of successful credential operations and can trigger automations that check the user. Leave the account empty to remove the association. Credential names and lock access are unchanged.",
+        "data": {
+          "account": "Home Assistant account"
+        }
       }
+    },
+    "error": {
+      "invalid_credential": "The credential no longer exists. Choose a current credential.",
+      "invalid_account": "Choose an active, non-system Home Assistant account."
+    },
+    "abort": {
+      "no_credentials": "No known credentials are available. Refresh the lock credentials first."
     }
   },
   "entity": {

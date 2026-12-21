@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class TtlockBleStoredCredential(TypedDict):
@@ -10,3 +10,4 @@ class TtlockBleStoredCredential(TypedDict):
 
     label: str
     name: str
+    user_id: NotRequired[str]

@@ -113,12 +113,34 @@
         "title": "Opções do TTLock BLE",
         "description": "Comportamento desta entrada.",
         "data": {
-          "permanent_connection": "Conexão permanente"
+          "permanent_connection": "Conexão permanente",
+          "manage_accounts": "Associar credenciais a contas"
         },
         "data_description": {
           "permanent_connection": "Mantém uma sessão BLE aberta e a reabre assim que ela cai. Desligada, a fechadura só é conectada para executar um comando ou para ler registros que ela própria anuncia ter; estado e bateria vêm dos anúncios, que não custam sessão nenhuma. Ligada, os comandos respondem na hora, ao custo da bateria da fechadura."
         }
+      },
+      "credential": {
+        "title": "Escolher uma credencial",
+        "description": "Associe uma conta do Home Assistant a uma credencial. Nenhuma associação é feita pelo nome.",
+        "data": {
+          "credential": "Credencial"
+        }
+      },
+      "account": {
+        "title": "Associar conta do Home Assistant",
+        "description": "Isso altera o contexto de usuário das operações bem-sucedidas e pode acionar automações que verificam o usuário. Deixe a conta vazia para remover a associação. Os nomes das credenciais e o acesso à fechadura não mudam.",
+        "data": {
+          "account": "Conta do Home Assistant"
+        }
       }
+    },
+    "error": {
+      "invalid_credential": "A credencial não existe mais. Escolha uma credencial atual.",
+      "invalid_account": "Escolha uma conta ativa do Home Assistant que não seja uma conta de sistema."
+    },
+    "abort": {
+      "no_credentials": "Não há credenciais conhecidas. Atualize primeiro as credenciais da fechadura."
     }
   },
   "entity": {

@@ -8,10 +8,11 @@ connects or polls.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from homeassistant.components.event import EventEntity
-from homeassistant.core import callback
+from homeassistant.core import Context, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from ttlock_ble import LogOperate
@@ -230,6 +231,7 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
         """Bind to the lock and to what names the credentials of its records."""
         super().__init__(coordinator, key)
         self._resolver = resolver
+        self._log_lock = asyncio.Lock()
 
     @property
     def unique_id(self) -> str:
@@ -247,9 +249,39 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
             ),
         )
 
+    async def _on_log_entry(self, entry: LogEntry) -> None:
+        """Apply an explicit account only to this successful credential operation."""
+        async with self._log_lock:
+            account_id = None
+            if _classify_record(entry.record_type) in {
+                "lock",
+                "unlock",
+            } and entry.record_type not in {
+                LogOperate.DOUBLE_CHECK_CARD_UNLOCK,
+                LogOperate.DOUBLE_CHECK_PASSCODE_UNLOCK,
+                LogOperate.DOUBLE_CHECK_FINGER_PRINT_UNLOCK,
+            }:
+                account_id = await self._resolver.async_account_id_of(
+                    self.hass, self._key.lockMac, entry
+                )
+            original_context = self._context
+            original_context_set = self._context_set
+            try:
+                if account_id is not None:
+                    self.async_set_context(
+                        Context(
+                            user_id=account_id,
+                            parent_id=original_context.id if original_context else None,
+                        )
+                    )
+                self._publish_log_entry(entry)
+            finally:
+                self._context = original_context
+                self._context_set = original_context_set
+
     @callback
-    def _on_log_entry(self, entry: LogEntry) -> None:
-        """Translate a LogEntry into an HA event fire."""
+    def _publish_log_entry(self, entry: LogEntry) -> None:
+        """Publish existing names and attributes without changing event types."""
         event_type = _classify_record(entry.record_type)
         attributes: TtlockBleLogEventAttributes = {
             "record_type": _record_type_name(entry.record_type),
