@@ -12,6 +12,8 @@ from .data.known_credential import passcode_key
 from .lock_command import TtlockBleLockCommand
 
 if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
     from ttlock_ble import LogEntry
 
     from .command_journal import TtlockBleCommandJournal
@@ -75,6 +77,27 @@ class TtlockBleCredentialResolver:
             credential_type=credential_type,
             identifier=self._identifier_of(mac, record, credential_type, key),
             name=self._name_of(mac, record, credential_type, key),
+        )
+
+    async def async_account_id_of(
+        self, hass: HomeAssistant, mac: str, record: LogEntry
+    ) -> str | None:
+        """Resolve an explicit account for the credential this record identifies."""
+        credential_type = TtlockBleCredentialType.of_record(record.record_type)
+        key = self._key_of(mac, credential_type, record.password)
+        if credential_type is None or key is None:
+            return None
+        user_id = self._credentials.user_id_of(mac, credential_type, key)
+        if user_id is None:
+            return None
+        user = await hass.auth.async_get_user(user_id)
+        return (
+            user.id
+            if user
+            and user.is_active
+            and not user.system_generated
+            and self._credentials.user_id_of(mac, credential_type, key) == user.id
+            else None
         )
 
     def _identifier_of(

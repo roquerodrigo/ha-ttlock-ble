@@ -20,11 +20,13 @@ async def test_options_flow_shows_form_with_defaults(hass, setup_integration):
     assert _schema_default(result, CONF_PERMANENT_CONNECTION) is False
 
 
-async def test_permanent_connection_is_the_only_option(hass, setup_integration):
-    """Polling and reconnect pacing are gone; nothing else is configurable."""
+async def test_options_offer_connection_and_explicit_account_assignment(
+    hass, setup_integration
+):
+    """Account assignment is opt-in alongside the existing connection setting."""
     result = await hass.config_entries.options.async_init(setup_integration.entry_id)
     keys = {getattr(k, "schema", k) for k in result["data_schema"].schema}
-    assert keys == {CONF_PERMANENT_CONNECTION}
+    assert keys == {CONF_PERMANENT_CONNECTION, "manage_accounts"}
 
 
 async def test_options_flow_persists_the_option(hass, setup_integration):

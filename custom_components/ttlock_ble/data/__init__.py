@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from .clock_sync import TtlockBleClockSync
 from .config_data import TtlockBleConfigData
+from .credential_account_input import TtlockBleCredentialAccountInput
 from .credentials_input import TtlockBleCredentialsInput
 from .device_description import TtlockBleDeviceDescription
 from .diagnostics_advertisement import TtlockBleDiagnosticsAdvertisement
@@ -47,6 +48,7 @@ __all__ = [
     "TtlockBleConfigData",
     "TtlockBleConfigEntry",
     "TtlockBleCoordinatorData",
+    "TtlockBleCredentialAccountInput",
     "TtlockBleCredentialsInput",
     "TtlockBleData",
     "TtlockBleDeviceDescription",

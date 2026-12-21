@@ -83,6 +83,30 @@ class TtlockBleCredentialStore:
         credential = self._credentials(mac, credential_type).get(key)
         return credential["label"] if credential else None
 
+    def user_id_of(
+        self, mac: str, credential_type: TtlockBleCredentialType, key: str
+    ) -> str | None:
+        """Return only an explicitly assigned account, never one inferred by name."""
+        credential = self._credentials(mac, credential_type).get(key)
+        return credential.get("user_id") if credential else None
+
+    def async_set_user_id(
+        self,
+        mac: str,
+        credential_type: TtlockBleCredentialType,
+        key: str,
+        user_id: str | None,
+    ) -> None:
+        """Assign or clear the account of a known credential."""
+        credential = self._credentials(mac, credential_type).get(key)
+        if credential is None:
+            return
+        if user_id is None:
+            credential.pop("user_id", None)
+        else:
+            credential["user_id"] = user_id
+        self._async_save()
+
     def async_set_name(
         self, mac: str, credential_type: TtlockBleCredentialType, key: str, name: str
     ) -> None:
@@ -101,13 +125,15 @@ class TtlockBleCredentialStore:
     ) -> None:
         """Adopt a complete list the lock just read, keeping the names still held."""
         previous = self._locks.get(mac, {}).get(credential_type)
-        current: dict[str, TtlockBleStoredCredential] = {
-            credential.key: {
-                "label": credential.label,
-                "name": (previous or {}).get(credential.key, {"name": ""})["name"],
-            }
-            for credential in credentials
-        }
+        current: dict[str, TtlockBleStoredCredential] = {}
+        for credential in credentials:
+            value: TtlockBleStoredCredential = (
+                (previous or {})
+                .get(credential.key, {"label": credential.label, "name": ""})
+                .copy()
+            )
+            value["label"] = credential.label
+            current[credential.key] = value
         if current == previous:
             return
         self._locks.setdefault(mac, {})[credential_type] = current
@@ -135,10 +161,15 @@ class TtlockBleCredentialStore:
     ) -> bool:
         """Move a changed credential to its new key, keeping its name."""
         stored = self._credentials(mac, previous.credential_type)
-        name = stored.pop(previous.key, {"label": "", "name": ""})["name"]
+        previous_value = stored.pop(previous.key, {"label": "", "name": ""})
+        name = previous_value["name"]
         added = self.async_add(mac, current)
         if name:
             self._credentials(mac, current.credential_type)[current.key]["name"] = name
+        if added and "user_id" in previous_value:
+            self.async_set_user_id(
+                mac, current.credential_type, current.key, previous_value["user_id"]
+            )
         self._async_save()
         return added
 
@@ -171,10 +202,7 @@ class TtlockBleCredentialStore:
         """Render the in-memory credentials as the JSON the store writes."""
         return {
             mac: {
-                credential_type: {
-                    key: {"label": value["label"], "name": value["name"]}
-                    for key, value in stored.items()
-                }
+                credential_type: {key: value.copy() for key, value in stored.items()}
                 for credential_type, stored in by_type.items()
             }
             for mac, by_type in self._locks.items()
