@@ -21,6 +21,9 @@ class TtlockBleLogEventAttributes(TypedDict):
     battery: int
     timestamp: NotRequired[str]
     uid: NotRequired[int]
+    record_id: NotRequired[int]
+    command_context_id: NotRequired[str]
+    command_user_id: NotRequired[str]
     credential_type: NotRequired[str]
     credential: NotRequired[str]
     credential_name: NotRequired[str]

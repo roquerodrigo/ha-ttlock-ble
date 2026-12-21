@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
     from .command_journal import TtlockBleCommandJournal
     from .credential_store import TtlockBleCredentialStore
+    from .data import TtlockBleIssuedCommand
 
 HOME_ASSISTANT_NAME = "Home Assistant"
 
@@ -77,6 +78,17 @@ class TtlockBleCredentialResolver:
             name=self._name_of(mac, record, credential_type, key),
         )
 
+    def command_for_record(
+        self, mac: str, record: LogEntry
+    ) -> TtlockBleIssuedCommand | None:
+        """Return an exactly matched HA command, never one inferred from a name."""
+        command = BLE_APP_RECORD_COMMANDS.get(record.record_type)
+        if command is None:
+            return None
+        return self._commands.find(
+            mac, command, record.uid, record.record_id, record.record_number
+        )
+
     def _identifier_of(
         self,
         mac: str,
@@ -117,7 +129,7 @@ class TtlockBleCredentialResolver:
         command = BLE_APP_RECORD_COMMANDS.get(record.record_type)
         if command is None:
             return None
-        issued = self._commands.find(mac, command, record.operate_date)
+        issued = self.command_for_record(mac, record)
         if issued is not None and issued.user_name is not None:
             return f"{issued.user_name} (via {HOME_ASSISTANT_NAME})"
         if issued is not None or record.uid == 0:
