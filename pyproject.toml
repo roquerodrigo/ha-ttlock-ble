@@ -24,8 +24,8 @@ dev = [
     "ttlock-ble==0.4.1",
 ]
 lint = [
-    "ruff==0.17.7",
-    "mypy==2.4.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
 ]
 
 [tool.pytest.ini_options]
