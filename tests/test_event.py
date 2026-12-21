@@ -450,7 +450,8 @@ async def test_a_lock_sent_by_a_user_names_them_on_the_record(
         sample_virtual_key.lockMac,
         TtlockBleIssuedCommand(
             command=TtlockBleLockCommand.LOCK,
-            lock_time=stamped_at,
+            uid=4242,
+            record_id=37,
             user_name="Alice",
         ),
     )
@@ -463,6 +464,7 @@ async def test_a_lock_sent_by_a_user_names_them_on_the_record(
             operate_date=stamped_at,
             lock_battery=80,
             uid=4242,
+            record_id=37,
         ),
     )
     await hass.async_block_till_done()
