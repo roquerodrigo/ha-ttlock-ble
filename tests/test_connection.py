@@ -1292,3 +1292,24 @@ async def test_a_reused_session_is_not_counted_again(
 
 def test_quality_signal_lowercases_mac() -> None:
     assert quality_signal("AA:BB:CC:DD:EE:FF") == "ttlock_ble_quality_aa:bb:cc:dd:ee:ff"
+
+
+@pytest.mark.parametrize("action", ["lock", "unlock"])
+async def test_bolt_command_preserves_acknowledged_identity_without_a_clock_read(
+    hass,
+    sample_virtual_key,
+    mock_ble_resolver,
+    mock_ttlock_client,
+    action,
+) -> None:
+    from ttlock_ble import LockCommandResult
+
+    result = LockCommandResult(uid=42, record_id=7)
+    getattr(mock_ttlock_client, action).return_value = result
+    mock_ttlock_client.get_lock_time = AsyncMock(
+        side_effect=TTLockError("clock unavailable")
+    )
+    conn = TtlockBleConnection(hass, sample_virtual_key)
+    assert await getattr(conn, f"async_{action}")() is result
+    getattr(mock_ttlock_client, action).assert_awaited_once()
+    mock_ttlock_client.get_lock_time.assert_not_awaited()
