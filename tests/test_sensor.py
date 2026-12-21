@@ -69,7 +69,7 @@ async def test_clock_drift_reports_the_last_comparison(
 
 
 async def test_battery_sensor_created_for_each_key(hass, setup_integration) -> None:
-    assert len(hass.states.async_all("sensor")) == 10
+    assert len(hass.states.async_all("sensor")) == 11
 
 
 async def test_battery_sensor_reports_coordinator_value(
@@ -1047,9 +1047,61 @@ async def test_connection_quality_follows_every_session_attempt(
     assert rate.attributes["failures"] == 2
 
 
+async def test_last_connect_attempt_is_unknown_before_any_attempt(
+    hass,
+    setup_integration,
+) -> None:
+    state = _state_by_unique_id(hass, "last_connect_attempt")
+    assert state.state == "unknown"
+    assert state.attributes["result"] is None
+    assert state.attributes["attempts"] == 0
+    assert state.attributes["failures"] == 0
+
+
+async def test_last_connect_attempt_follows_every_session_attempt(
+    hass,
+    setup_integration,
+    sample_virtual_key,
+) -> None:
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+    from custom_components.ttlock_ble.connection import quality_signal
+
+    quality = setup_integration.runtime_data.connections[
+        sample_virtual_key.lockMac
+    ].quality
+    quality.record_success(2.27)
+    async_dispatcher_send(hass, quality_signal(sample_virtual_key.lockMac))
+    await hass.async_block_till_done()
+
+    state = _state_by_unique_id(hass, "last_connect_attempt")
+    assert state.state != "unknown"
+    assert state.attributes["result"] == "success"
+    assert state.attributes["duration_seconds"] == 2.27
+    assert state.attributes["error"] is None
+    assert state.attributes["attempts"] == 1
+    assert state.attributes["failures"] == 0
+
+    quality.record_skipped("lock not discoverable")
+    async_dispatcher_send(hass, quality_signal(sample_virtual_key.lockMac))
+    await hass.async_block_till_done()
+
+    state = _state_by_unique_id(hass, "last_connect_attempt")
+    assert state.attributes["result"] == "skipped"
+    assert state.attributes["duration_seconds"] is None
+    assert state.attributes["error"] == "lock not discoverable"
+    assert state.attributes["attempts"] == 1
+
+
 @pytest.mark.parametrize(
     "suffix",
-    ["signal_strength", "signal_quality", "connect_time", "connection_success_rate"],
+    [
+        "signal_strength",
+        "signal_quality",
+        "connect_time",
+        "connection_success_rate",
+        "last_connect_attempt",
+    ],
 )
 async def test_connection_quality_sensors_are_diagnostic(
     hass,

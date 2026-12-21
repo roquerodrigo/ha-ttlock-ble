@@ -175,6 +175,9 @@
       "fingerprint_count": {
         "name": "טביעות אצבע רשומות"
       },
+      "last_connect_attempt": {
+        "name": "ניסיון התחברות אחרון"
+      },
       "last_seen": {
         "name": "נראה לאחרונה"
       },
