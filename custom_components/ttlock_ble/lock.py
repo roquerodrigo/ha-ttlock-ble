@@ -262,6 +262,17 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             observed_at=time.monotonic() if observed_at is None else observed_at,
         )
 
+    async def async_update(self) -> None:
+        """
+        Force a bolt re-read over BLE (homeassistant.update_entity).
+
+        Advertisements from a dormant lock carry no bolt position, so
+        the entity can sit on a stale unlocked reading indefinitely;
+        this gives automations and the UI the same recheck lever the
+        cloud integration has.
+        """
+        await self._async_query_and_apply()
+
     async def async_lock(self, **kwargs: Any) -> None:  # noqa: ARG002
         """Send LOCK over the persistent BLE connection."""
         await self._async_run_command(TtlockBleLockCommand.LOCK)

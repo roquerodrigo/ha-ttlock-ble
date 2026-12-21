@@ -174,6 +174,30 @@ async def test_async_unlock_calls_connection(
     mock_ttlock_connection.async_unlock.assert_awaited_once()
 
 
+async def test_update_entity_forces_a_bolt_re_read(
+    hass,
+    setup_integration,
+    mock_ttlock_connection,
+) -> None:
+    """`homeassistant.update_entity` re-reads the bolt over BLE.
+
+    A dormant lock's advertisements carry no bolt position, so without
+    this the entity can sit on a stale reading with no recheck lever.
+    """
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "homeassistant", {})
+    state = hass.states.async_all("lock")[0]
+    mock_ttlock_connection.async_query_state.reset_mock()
+    await hass.services.async_call(
+        "homeassistant",
+        "update_entity",
+        {"entity_id": state.entity_id},
+        blocking=True,
+    )
+    mock_ttlock_connection.async_query_state.assert_awaited()
+
+
 async def test_command_returns_before_the_refresh_that_follows_it(
     hass,
     setup_integration,
