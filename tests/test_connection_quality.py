@@ -33,6 +33,46 @@ def test_connect_time_is_the_last_success() -> None:
     assert quality.last_connect_seconds == 0.75
 
 
+def test_last_attempt_starts_unknown() -> None:
+    quality = TtlockBleConnectionQuality()
+    assert quality.last_attempt_at is None
+    assert quality.last_attempt_result is None
+    assert quality.last_attempt_seconds is None
+    assert quality.last_error is None
+
+
+def test_last_attempt_records_a_success() -> None:
+    quality = TtlockBleConnectionQuality()
+    quality.record_success(2.27)
+    assert quality.last_attempt_at is not None
+    assert quality.last_attempt_result == "success"
+    assert quality.last_attempt_seconds == 2.27
+    assert quality.last_error is None
+
+
+def test_last_attempt_records_a_failure_with_its_error() -> None:
+    quality = TtlockBleConnectionQuality()
+    quality.record_success(1.0)
+    quality.record_failure(10.4, "TimeoutError")
+    assert quality.last_attempt_result == "failed"
+    assert quality.last_attempt_seconds == 10.4
+    assert quality.last_error == "TimeoutError"
+
+
+def test_a_skipped_attempt_is_recorded_but_not_rated() -> None:
+    """A lock no scanner heard was never dialled; presence is not link quality."""
+    quality = TtlockBleConnectionQuality()
+    quality.record_success(1.0)
+    quality.record_skipped("lock not discoverable")
+    assert quality.last_attempt_at is not None
+    assert quality.last_attempt_result == "skipped"
+    assert quality.last_attempt_seconds is None
+    assert quality.last_error == "lock not discoverable"
+    assert quality.attempts == 1
+    assert quality.failures == 0
+    assert quality.success_rate == 100
+
+
 def test_only_the_most_recent_attempts_count() -> None:
     """A lock that stopped failing recovers once the old failures leave the window."""
     quality = TtlockBleConnectionQuality()
