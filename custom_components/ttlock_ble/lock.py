@@ -293,7 +293,10 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
         already confirmed the command, which the caller of the service
         has no reason to sit through.
         """
-        user_name = await self._async_calling_user_name()
+        context = self._context
+        context_id = context.id if context is not None else None
+        user_id = context.user_id if context is not None else None
+        user_name = await self._async_calling_user_name(user_id)
         async with self._command_lock:
             self._async_cancel_settle_timer()
             self._set_in_flight(action)
@@ -325,6 +328,8 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                             uid=result.uid,
                             record_id=result.record_id,
                             user_name=user_name,
+                            context_id=context_id,
+                            user_id=user_id,
                         ),
                     )
                 self._attr_is_locked = action is TtlockBleLockCommand.LOCK
@@ -351,11 +356,11 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             "refresh_after_command",
         )
 
-    async def _async_calling_user_name(self) -> str | None:
+    async def _async_calling_user_name(self, user_id: str | None) -> str | None:
         """Return the name of the user whose service call is being served."""
-        if self._context is None or self._context.user_id is None:
+        if user_id is None:
             return None
-        user = await self.hass.auth.async_get_user(self._context.user_id)
+        user = await self.hass.auth.async_get_user(user_id)
         return None if user is None else user.name
 
     def _async_create_tracked_task(

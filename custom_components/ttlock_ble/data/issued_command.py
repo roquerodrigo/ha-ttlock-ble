@@ -17,3 +17,5 @@ class TtlockBleIssuedCommand:
     uid: int
     record_id: int
     user_name: str | None
+    context_id: str | None = None
+    user_id: str | None = None
