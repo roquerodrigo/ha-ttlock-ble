@@ -563,6 +563,61 @@ async def test_a_fresh_unlocked_reading_is_not_probed(hass) -> None:
     refresh.assert_not_called()
 
 
+async def test_a_fresh_unlocked_reading_is_probed_once_it_turns_stale(hass) -> None:
+    """No new advertisement is needed: the stale check arms its own timer.
+
+    A dormant lock advertises an identical payload, which the bluetooth
+    stack dedupes, so the advertisement that would re-run the check
+    after the threshold may never arrive.
+    """
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import (
+        STALE_UNLOCKED_PROBE_AFTER_SECONDS,
+    )
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+        await hass.async_block_till_done()
+        refresh.assert_not_called()
+        _age_unlocked_reading(coordinator)
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow()
+            + timedelta(seconds=STALE_UNLOCKED_PROBE_AFTER_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+    refresh.assert_called_once()
+
+
+async def test_a_stale_unlocked_probe_retries_after_the_cooldown(hass) -> None:
+    """A probe that still reads stale-unlocked is retried, not cancelled."""
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import STATE_PROBE_COOLDOWN_SECONDS
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    _age_unlocked_reading(coordinator)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=True, dormant=True)
+        )
+        await hass.async_block_till_done()
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+    assert refresh.call_count == 2
+
+
 async def test_stale_unlocked_probes_are_capped_per_episode(hass) -> None:
     """A door genuinely left unlocked does not become a connect per cooldown."""
     from homeassistant.util import dt as dt_util

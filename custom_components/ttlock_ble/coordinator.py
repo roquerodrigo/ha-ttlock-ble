@@ -150,6 +150,7 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         self._state_probes: dict[str, CALLBACK_TYPE] = {}
         self._state_probe_attempts: dict[str, int] = {}
         self._stale_unlocked_probes: dict[str, int] = {}
+        self._stale_unlocked_checks: dict[str, CALLBACK_TYPE] = {}
 
     async def async_shutdown(self) -> None:
         """
@@ -172,6 +173,9 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         self._state_probes.clear()
         self._state_probe_attempts.clear()
         self._stale_unlocked_probes.clear()
+        for cancel in self._stale_unlocked_checks.values():
+            cancel()
+        self._stale_unlocked_checks.clear()
         await super().async_shutdown()
 
     @property
@@ -288,8 +292,10 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         Being heard at all is the useful signal here: it means the lock
         is in range, which is the one moment a connect is worth trying.
         Repeated identical advertisements may not reach this callback, so
-        the cooldown itself schedules another attempt. The total is capped
-        to avoid polling a dormant lock indefinitely.
+        neither the stale check nor a retry waits for one: a fresh
+        unlocked reading arms a timer for the moment it turns stale, and
+        the probe cooldown itself schedules another attempt. The total
+        is capped to avoid polling a dormant lock indefinitely.
         """
         snapshot = (self.data or {}).get(mac) or {}
         locked = snapshot.get("locked")
@@ -297,20 +303,34 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
             # Known locked: nothing to probe, and the next unlocked
             # episode gets a fresh attempt budget.
             self._stale_unlocked_probes.pop(mac, None)
+            self._async_cancel_stale_unlocked_check(mac)
             self._async_cancel_state_probe(mac)
             return
         if locked is False:
             observed_at = snapshot.get("observed_at")
             if (
                 observed_at is None
-                or time.monotonic() - observed_at < STALE_UNLOCKED_PROBE_AFTER_SECONDS
                 or self._stale_unlocked_probes.get(mac, 0)
                 >= STALE_UNLOCKED_PROBE_MAX_ATTEMPTS
             ):
-                # The position is known and either fresh or out of
-                # probe budget; a pending read has nothing left to ask.
+                # No timestamp to age, or out of probe budget; a
+                # pending read has nothing left to ask.
+                self._async_cancel_stale_unlocked_check(mac)
                 self._async_cancel_state_probe(mac)
                 return
+            age = time.monotonic() - observed_at
+            if age < STALE_UNLOCKED_PROBE_AFTER_SECONDS:
+                # Fresh for now. A dormant lock advertises an identical
+                # payload, which the bluetooth stack dedupes, so no
+                # later advertisement can be counted on to re-run this
+                # check once the reading turns stale — arm a timer for
+                # that moment instead.
+                self._async_cancel_state_probe(mac)
+                self._async_schedule_stale_unlocked_check(
+                    mac, STALE_UNLOCKED_PROBE_AFTER_SECONDS - age
+                )
+                return
+            self._async_cancel_stale_unlocked_check(mac)
         if mac not in self._connections or mac in self._state_probes:
             return
         if self._state_probe_attempts.get(mac, 0) >= STATE_PROBE_MAX_ATTEMPTS:
@@ -342,10 +362,32 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         )
 
     @callback
+    def _async_schedule_stale_unlocked_check(self, mac: str, delay: float) -> None:
+        """Re-run the stale check when the unlocked reading ages out."""
+        self._async_cancel_stale_unlocked_check(mac)
+        self._stale_unlocked_checks[mac] = async_call_later(
+            self.hass,
+            delay,
+            partial(self._async_stale_unlocked_check, mac),
+        )
+
+    @callback
+    def _async_stale_unlocked_check(self, mac: str, _now: datetime) -> None:
+        self._stale_unlocked_checks.pop(mac, None)
+        self.async_note_lock_seen(mac)
+
+    @callback
+    def _async_cancel_stale_unlocked_check(self, mac: str) -> None:
+        cancel = self._stale_unlocked_checks.pop(mac, None)
+        if cancel is not None:
+            cancel()
+
+    @callback
     def _async_clear_state_probe(self, mac: str, _now: datetime) -> None:
-        """Retry an unknown position without waiting for another advertisement."""
+        """Retry an unresolved position without waiting for an advertisement."""
         self._state_probes.pop(mac, None)
-        if self.async_has_state(mac):
+        snapshot = (self.data or {}).get(mac) or {}
+        if snapshot.get("locked"):
             self._async_cancel_state_probe(mac)
             return
         if self._state_probe_attempts.get(mac, 0) < STATE_PROBE_MAX_ATTEMPTS:
