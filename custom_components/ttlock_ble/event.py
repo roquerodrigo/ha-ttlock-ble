@@ -29,7 +29,11 @@ if TYPE_CHECKING:
     from ttlock_ble import LogEntry, VirtualKey
 
     from .coordinator import TtlockBleDataUpdateCoordinator
-    from .data import TtlockBleConfigEntry, TtlockBleLogEventAttributes
+    from .data import (
+        TtlockBleConfigEntry,
+        TtlockBleLogCredential,
+        TtlockBleLogEventAttributes,
+    )
 
 
 LOG_EVENT_TYPES: list[str] = [
@@ -251,6 +255,7 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
 
     async def _on_log_entry(self, entry: LogEntry) -> None:
         """Apply an explicit account only to this successful credential operation."""
+        credential = self._resolver.resolve(self._key.lockMac, entry)
         async with self._log_lock:
             account_id = None
             if _classify_record(entry.record_type) in {
@@ -274,13 +279,15 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
                             parent_id=original_context.id if original_context else None,
                         )
                     )
-                self._publish_log_entry(entry)
+                self._publish_log_entry(entry, credential)
             finally:
                 self._context = original_context
                 self._context_set = original_context_set
 
     @callback
-    def _publish_log_entry(self, entry: LogEntry) -> None:
+    def _publish_log_entry(
+        self, entry: LogEntry, credential: TtlockBleLogCredential
+    ) -> None:
         """Publish existing names and attributes without changing event types."""
         event_type = _classify_record(entry.record_type)
         attributes: TtlockBleLogEventAttributes = {
@@ -291,7 +298,6 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
             attributes["timestamp"] = entry.operate_date.isoformat()
         if entry.uid is not None:
             attributes["uid"] = entry.uid
-        credential = self._resolver.resolve(self._key.lockMac, entry)
         if credential.credential_type is not None:
             attributes["credential_type"] = credential.credential_type.value
         if credential.identifier is not None:
