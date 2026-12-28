@@ -80,7 +80,13 @@ STATE_PROBE_MAX_ATTEMPTS = 3
 # Capped per unlocked episode so a door genuinely left unlocked does
 # not turn into a connect every cooldown.
 STALE_UNLOCKED_PROBE_AFTER_SECONDS = 120.0
-STALE_UNLOCKED_PROBE_MAX_ATTEMPTS = 3
+STALE_UNLOCKED_PROBE_MAX_ATTEMPTS = 6
+# Gap before each retry doubles from the state-probe cooldown, capped
+# here: a lock whose connects keep failing (weak signal, adapter out
+# of slots) gets retried over roughly an hour instead of giving up
+# after three tries in ten minutes, while a door genuinely left
+# unlocked is still not connected to indefinitely.
+STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS = 1200.0
 
 # How long between comparisons of a lock's clock against local time. The
 # lock has no NTP and drifts by seconds a day, so checking more often
@@ -341,9 +347,16 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
             self._stale_unlocked_probes[mac] = (
                 self._stale_unlocked_probes.get(mac, 0) + 1
             )
+        cooldown = STATE_PROBE_COOLDOWN_SECONDS
+        if locked is False:
+            cooldown = min(
+                STATE_PROBE_COOLDOWN_SECONDS
+                * 2 ** (self._stale_unlocked_probes[mac] - 1),
+                STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS,
+            )
         self._state_probes[mac] = async_call_later(
             self.hass,
-            STATE_PROBE_COOLDOWN_SECONDS,
+            cooldown,
             partial(self._async_clear_state_probe, mac),
         )
         if locked is False:
@@ -390,13 +403,19 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         if snapshot.get("locked"):
             self._async_cancel_state_probe(mac)
             return
-        if self._state_probe_attempts.get(mac, 0) < STATE_PROBE_MAX_ATTEMPTS:
+        if snapshot.get("locked") is False:
+            attempts = self._stale_unlocked_probes.get(mac, 0)
+            budget = STALE_UNLOCKED_PROBE_MAX_ATTEMPTS
+        else:
+            attempts = self._state_probe_attempts.get(mac, 0)
+            budget = STATE_PROBE_MAX_ATTEMPTS
+        if attempts < budget:
             self.async_note_lock_seen(mac)
             return
         LOGGER.debug(
             "Stopped probing %s for a bolt position after %s attempts",
             mac,
-            STATE_PROBE_MAX_ATTEMPTS,
+            budget,
         )
 
     @callback

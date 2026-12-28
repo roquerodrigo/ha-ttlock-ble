@@ -618,6 +618,45 @@ async def test_a_stale_unlocked_probe_retries_after_the_cooldown(hass) -> None:
     assert refresh.call_count == 2
 
 
+async def test_stale_unlocked_probe_retries_back_off(hass) -> None:
+    """Each retry waits twice as long as the previous gap."""
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import STATE_PROBE_COOLDOWN_SECONDS
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    _age_unlocked_reading(coordinator)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=True, dormant=True)
+        )
+        await hass.async_block_till_done()
+        # First retry after one cooldown.
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+        assert refresh.call_count == 2
+        # Second retry needs two cooldowns, not one.
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+        assert refresh.call_count == 2
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=2 * STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+        assert refresh.call_count == 3
+
+
 async def test_stale_unlocked_probes_are_capped_per_episode(hass) -> None:
     """A door genuinely left unlocked does not become a connect per cooldown."""
     from homeassistant.util import dt as dt_util
@@ -625,7 +664,7 @@ async def test_stale_unlocked_probes_are_capped_per_episode(hass) -> None:
 
     from custom_components.ttlock_ble.coordinator import (
         STALE_UNLOCKED_PROBE_MAX_ATTEMPTS,
-        STATE_PROBE_COOLDOWN_SECONDS,
+        STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS,
     )
 
     conn = _mock_connection()
@@ -641,7 +680,8 @@ async def test_stale_unlocked_probes_are_capped_per_episode(hass) -> None:
             await hass.async_block_till_done()
             async_fire_time_changed(
                 hass,
-                dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+                dt_util.utcnow()
+                + timedelta(seconds=STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS + 1),
             )
             await hass.async_block_till_done()
     assert refresh.call_count == STALE_UNLOCKED_PROBE_MAX_ATTEMPTS
@@ -654,7 +694,7 @@ async def test_a_locked_sighting_resets_the_stale_unlocked_budget(hass) -> None:
 
     from custom_components.ttlock_ble.coordinator import (
         STALE_UNLOCKED_PROBE_MAX_ATTEMPTS,
-        STATE_PROBE_COOLDOWN_SECONDS,
+        STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS,
     )
 
     conn = _mock_connection()
@@ -670,7 +710,8 @@ async def test_a_locked_sighting_resets_the_stale_unlocked_budget(hass) -> None:
             await hass.async_block_till_done()
             async_fire_time_changed(
                 hass,
-                dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+                dt_util.utcnow()
+                + timedelta(seconds=STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS + 1),
             )
             await hass.async_block_till_done()
         assert refresh.call_count == STALE_UNLOCKED_PROBE_MAX_ATTEMPTS
