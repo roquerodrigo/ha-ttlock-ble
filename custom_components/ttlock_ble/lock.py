@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 
-from ttlock_ble import LockState, TTLockError
+from ttlock_ble import LockCommandResult, LockState, TTLockError
 
 from .connection import event_signal, state_signal
 from .const import DOMAIN, LOGGER
@@ -307,6 +307,29 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                 else:
                     result = await self._connection.async_unlock()
             except TTLockError as exc:
+                identity = getattr(exc, "command_identity", None)
+                if (
+                    isinstance(identity, LockCommandResult)
+                    and identity.uid is not None
+                    and identity.record_id is not None
+                ):
+                    # A missing reply does not erase the caller. Only an exact,
+                    # successful device record may later use this association.
+                    self._command_journal.note(
+                        self._key.lockMac,
+                        TtlockBleIssuedCommand(
+                            command=action,
+                            uid=identity.uid,
+                            record_id=identity.record_id,
+                            user_name=user_name,
+                            context_id=context_id,
+                            user_id=user_id,
+                        ),
+                    )
+                    self._async_create_tracked_task(
+                        self._async_fetch_log_after_command(),
+                        "fetch_log_after_unconfirmed_command",
+                    )
                 LOGGER.warning(
                     "BLE %s failed for %s: %s",
                     action,

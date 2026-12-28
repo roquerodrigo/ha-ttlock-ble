@@ -271,3 +271,38 @@ async def test_exact_identity_without_original_context_does_not_infer_one_from_n
     assert "command_context_id" not in state.attributes
     assert "command_user_id" not in state.attributes
     assert state.context.user_id is None
+
+
+@pytest.mark.parametrize("action", ["lock", "unlock"])
+async def test_lost_reply_exports_original_context_only_on_exact_record(
+    hass,
+    setup_integration,
+    sample_virtual_key,
+    hass_admin_user,
+    mock_ttlock_connection,
+    action,
+):
+    from homeassistant.exceptions import HomeAssistantError
+    from ttlock_ble.exceptions import LinkLostError
+
+    context = Context(user_id=hass_admin_user.id)
+    error = LinkLostError("reply lost after control request")
+    error.command_identity = LockCommandResult(uid=42, record_id=7)
+    call = getattr(mock_ttlock_connection, f"async_{action}")
+    call.side_effect = error
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, action, context)
+    call.assert_awaited_once()
+    unrelated = await _record(
+        hass, sample_virtual_key.lockMac, action=action, record_id=8, number=101
+    )
+    assert "command_context_id" not in unrelated.attributes
+    confirmed = await _record(hass, sample_virtual_key.lockMac, action=action)
+    assert confirmed.attributes["command_context_id"] == context.id
+    assert confirmed.attributes["command_user_id"] == hass_admin_user.id
+    assert confirmed.context.user_id is None
+    later = await _record(
+        hass, sample_virtual_key.lockMac, action=action, record_id=9, number=102
+    )
+    assert "command_context_id" not in later.attributes
+    call.assert_awaited_once()
