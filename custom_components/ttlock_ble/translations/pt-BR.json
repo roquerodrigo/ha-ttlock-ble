@@ -46,6 +46,13 @@
           "org_id": "ID da organização"
         }
       },
+      "slider": {
+        "title": "Resolva o desafio do TTLock",
+        "description": "O TTLock só envia o código de verificação por e-mail depois que você resolve o desafio. Na imagem, encontre o quadrado com contorno branco. Usando a régua, leia a distância em pixels da borda esquerda da imagem até a borda **esquerda** do quadrado e informe-a abaixo. Uma resposta errada traz uma nova imagem.\n\n{puzzle}",
+        "data": {
+          "slider_position": "Posição da borda esquerda do quadrado"
+        }
+      },
       "verify_code": {
         "title": "Verifique sua conta TTLock",
         "description": "O TTLock enviou um código de uso único para o seu email. Informe-o abaixo para registrar este Home Assistant como um dispositivo confiável.",
@@ -91,6 +98,8 @@
       "connection": "Não foi possível conectar ao TTLock cloud.",
       "invalid_code": "O código de verificação não foi aceito. Tente novamente.",
       "verification_required": "O TTLock requer verificação deste dispositivo. Remova e adicione a integração novamente para completar o fluxo.",
+      "slider_failed": "Essa posição não foi aceita. Tente novamente com a nova imagem.",
+      "code_not_sent": "O TTLock não enviou o código de verificação: {reason}",
       "unknown": "Ocorreu um erro desconhecido.",
       "invalid_mac": "Informe um endereço MAC no formato AA:BB:CC:DD:EE:FF.",
       "invalid_aes_key": "A chave AES precisa ter 16 bytes em hexadecimal.",

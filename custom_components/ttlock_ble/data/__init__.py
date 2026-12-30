@@ -29,6 +29,7 @@ from .log_cursor import TtlockBleLogCursor
 from .manual_key_input import TtlockBleManualKeyInput
 from .options_data import TtlockBleOptionsData
 from .runtime import TtlockBleData
+from .slider_input import TtlockBleSliderInput
 from .stored_credential import TtlockBleStoredCredential
 from .stored_key import TtlockBleStoredKey
 from .stored_lock_version import TtlockBleStoredLockVersion
@@ -64,6 +65,7 @@ __all__ = [
     "TtlockBleLogEventAttributes",
     "TtlockBleManualKeyInput",
     "TtlockBleOptionsData",
+    "TtlockBleSliderInput",
     "TtlockBleStoredCredential",
     "TtlockBleStoredKey",
     "TtlockBleStoredLockVersion",

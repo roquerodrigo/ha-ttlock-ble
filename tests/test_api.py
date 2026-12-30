@@ -4,13 +4,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
 import pytest
-from ttlock_ble import CLOUD_APPS, CloudConnectionError, CloudError
+from ttlock_ble import CLOUD_APPS, CloudConnectionError, CloudError, SliderCheckError
 
 from custom_components.ttlock_ble.api import TtlockBleApiClient
 from custom_components.ttlock_ble.exceptions import (
     TtlockBleApiClientAuthenticationError,
     TtlockBleApiClientCommunicationError,
     TtlockBleApiClientError,
+    TtlockBleApiClientSliderCheckError,
     TtlockBleApiClientVerificationRequiredError,
 )
 
@@ -103,7 +104,8 @@ async def test_login_maps_connection_error_to_communication(
 async def test_request_verification_code_happy(mock_cloud: MagicMock) -> None:
     await _client(mock_cloud).async_request_verification_code("user@example.com")
     mock_cloud.request_login_verification_code.assert_awaited_once_with(
-        "user@example.com"
+        "user@example.com",
+        x_width=0,
     )
 
 
@@ -127,6 +129,42 @@ async def test_request_verification_code_connection_error_becomes_communication(
     )
     with pytest.raises(TtlockBleApiClientCommunicationError):
         await _client(mock_cloud).async_request_verification_code("x")
+
+
+async def test_request_verification_code_sends_the_slider_position(
+    mock_cloud: MagicMock,
+) -> None:
+    await _client(mock_cloud).async_request_verification_code("x", slider_position=486)
+    mock_cloud.request_login_verification_code.assert_awaited_once_with(
+        "x",
+        x_width=486,
+    )
+
+
+async def test_request_verification_code_slider_refusal(mock_cloud: MagicMock) -> None:
+    mock_cloud.request_login_verification_code = AsyncMock(
+        side_effect=SliderCheckError({"errorCode": -3018, "alert": "Check failed"}),
+    )
+    with pytest.raises(TtlockBleApiClientSliderCheckError, match="Check failed"):
+        await _client(mock_cloud).async_request_verification_code("x")
+
+
+async def test_get_slider_challenge_returns_what_cloud_returns(
+    mock_cloud: MagicMock,
+) -> None:
+    mock_cloud.get_slider_challenge = AsyncMock(return_value="puzzle")
+    result = await _client(mock_cloud).async_get_slider_challenge("x")
+    assert result == "puzzle"
+
+
+async def test_get_slider_challenge_connection_error_becomes_communication(
+    mock_cloud: MagicMock,
+) -> None:
+    mock_cloud.get_slider_challenge = AsyncMock(
+        side_effect=CloudConnectionError({"message": "down"}),
+    )
+    with pytest.raises(TtlockBleApiClientCommunicationError):
+        await _client(mock_cloud).async_get_slider_challenge("x")
 
 
 async def test_validate_new_device_happy(mock_cloud: MagicMock) -> None:

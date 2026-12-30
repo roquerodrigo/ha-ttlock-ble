@@ -9,12 +9,14 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
+from ttlock_ble import SliderChallenge
 
 from custom_components.ttlock_ble.const import DOMAIN
 from custom_components.ttlock_ble.exceptions import (
     TtlockBleApiClientAuthenticationError,
     TtlockBleApiClientCommunicationError,
     TtlockBleApiClientError,
+    TtlockBleApiClientSliderCheckError,
     TtlockBleApiClientVerificationRequiredError,
 )
 
@@ -27,6 +29,14 @@ if TYPE_CHECKING:
 USER_INPUT = {"username": "user@example.com", "password": "pass"}
 NEW_INPUT = {"username": "user@example.com", "password": "newpass"}
 CODE_INPUT = {"verification_code": "123456"}
+PUZZLE = SliderChallenge(
+    background=b"background",
+    piece=b"piece",
+    piece_top=228,
+    background_width=686,
+    background_height=385,
+    piece_width=80,
+)
 
 
 @contextmanager
@@ -34,7 +44,8 @@ def _patch_client(
     *,
     list_keys: list[VirtualKey] | None = None,
     login_side_effect: Exception | None = None,
-    request_code_side_effect: Exception | None = None,
+    request_code_side_effect: Exception | list[Exception | None] | None = None,
+    puzzle_side_effect: Exception | None = None,
     validate_side_effect: Exception | None = None,
 ) -> Iterator[MagicMock]:
     with patch("custom_components.ttlock_ble.config_flow.TtlockBleApiClient") as cls:
@@ -42,6 +53,10 @@ def _patch_client(
         instance.async_login = AsyncMock(side_effect=login_side_effect)
         instance.async_request_verification_code = AsyncMock(
             side_effect=request_code_side_effect,
+        )
+        instance.async_get_slider_challenge = AsyncMock(
+            return_value=PUZZLE,
+            side_effect=puzzle_side_effect,
         )
         instance.async_validate_new_device_and_login = AsyncMock(
             side_effect=validate_side_effect,
@@ -325,6 +340,7 @@ async def test_step_user_verification_required_transitions_to_code_step(
     assert result["step_id"] == "verify_code"
     instance.async_request_verification_code.assert_awaited_once_with(
         USER_INPUT["username"],
+        slider_position=0,
     )
 
 
@@ -345,7 +361,7 @@ async def test_step_user_verification_request_code_communication_error(
     assert result["errors"] == {"base": "connection"}
 
 
-async def test_step_user_verification_request_code_unknown_error(
+async def test_step_user_verification_request_code_refused(
     hass,
     enable_bluetooth,
 ) -> None:
@@ -359,7 +375,90 @@ async def test_step_user_verification_request_code_unknown_error(
         )
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "cloud"
-    assert result["errors"] == {"base": "unknown"}
+    assert result["errors"] == {"base": "code_not_sent"}
+
+
+async def _start_puzzle(hass):
+    result = await _start_user_flow(hass)
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        user_input=USER_INPUT,
+    )
+
+
+async def test_slider_refusal_shows_the_puzzle(hass, enable_bluetooth) -> None:
+    with _patch_client(
+        login_side_effect=TtlockBleApiClientVerificationRequiredError("2fa"),
+        request_code_side_effect=TtlockBleApiClientSliderCheckError("puzzle"),
+    ) as instance:
+        result = await _start_puzzle(hass)
+    assert result["step_id"] == "slider"
+    assert result["errors"] == {}
+    puzzle = result["description_placeholders"]["puzzle"]
+    assert puzzle.startswith("![puzzle](data:image/svg+xml;base64,")
+    instance.async_get_slider_challenge.assert_awaited_once_with(USER_INPUT["username"])
+
+
+async def test_slider_answer_sends_the_code(hass, enable_bluetooth) -> None:
+    with _patch_client(
+        login_side_effect=TtlockBleApiClientVerificationRequiredError("2fa"),
+        request_code_side_effect=[TtlockBleApiClientSliderCheckError("puzzle"), None],
+    ) as instance:
+        result = await _start_puzzle(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            user_input={"slider_position": 486},
+        )
+    assert result["step_id"] == "verify_code"
+    instance.async_request_verification_code.assert_awaited_with(
+        USER_INPUT["username"],
+        slider_position=486,
+    )
+    instance.client_class.assert_called_once()
+
+
+async def test_slider_wrong_answer_brings_a_new_puzzle(hass, enable_bluetooth) -> None:
+    refusal = TtlockBleApiClientSliderCheckError("puzzle")
+    with _patch_client(
+        login_side_effect=TtlockBleApiClientVerificationRequiredError("2fa"),
+        request_code_side_effect=[refusal, refusal],
+    ) as instance:
+        result = await _start_puzzle(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            user_input={"slider_position": 10},
+        )
+    assert result["step_id"] == "slider"
+    assert result["errors"] == {"base": "slider_failed"}
+    assert instance.async_get_slider_challenge.await_count == 2
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (TtlockBleApiClientCommunicationError("down"), "connection"),
+        (TtlockBleApiClientError("nope"), "code_not_sent"),
+    ],
+)
+async def test_slider_puzzle_fetch_failure_can_be_retried(
+    hass, enable_bluetooth, error, expected
+) -> None:
+    with _patch_client(
+        login_side_effect=TtlockBleApiClientVerificationRequiredError("2fa"),
+        request_code_side_effect=TtlockBleApiClientSliderCheckError("puzzle"),
+        puzzle_side_effect=error,
+    ) as instance:
+        result = await _start_puzzle(hass)
+        assert result["step_id"] == "slider"
+        assert result["errors"] == {"base": expected}
+        assert result["description_placeholders"]["puzzle"] == ""
+        instance.async_get_slider_challenge.side_effect = None
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            user_input={},
+        )
+    assert result["errors"] == {}
+    assert result["description_placeholders"]["puzzle"]
 
 
 async def test_step_verify_code_success_creates_entry(

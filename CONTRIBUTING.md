@@ -64,7 +64,7 @@ custom_components/ttlock_ble/
 ├── button.py                    # Refresh credentials button (admin keys only)
 ├── clock_sync_store.py          # persisted clock comparison per lock
 ├── command_journal.py           # recent lock and unlock commands, to name them in the log
-├── config_flow.py               # menu, Bluetooth discovery, cloud, manual key, reauth, reconfigure
+├── config_flow.py               # menu, Bluetooth discovery, cloud, puzzle, manual key, reauth, reconfigure
 ├── connection.py                # Bluetooth session per lock
 ├── connection_quality.py        # recent connection attempts: success rate, connect time
 ├── const.py                     # domain, logger, option keys

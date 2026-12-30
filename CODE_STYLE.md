@@ -193,7 +193,7 @@ with a one-line comment explaining the deliberate narrowing — see
 ## Config / options / diagnostics
 
 - `config_flow.py` opens on a `user` menu and carries `cloud`, `manual`,
-  `verify_code`, `reauth_confirm`, `reconfigure` and `reconfigure_manual`
+  `slider`, `verify_code`, `reauth_confirm`, `reconfigure` and `reconfigure_manual`
   steps. The credential steps share one `_credentials_schema` builder and one
   `_async_step_credentials_for_entry` helper; the two key steps share
   `_manual_key_schema`.
