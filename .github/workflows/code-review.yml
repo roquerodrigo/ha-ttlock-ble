@@ -1,0 +1,44 @@
+name: Code review
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+
+concurrency:
+  group: code-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  review:
+    name: Review
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && !github.event.pull_request.draft
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+      && !startsWith(github.head_ref, 'release/')
+      && !startsWith(github.head_ref, 'sync/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Review
+        uses: roquerodrigo/workflows/actions/code-review@main
+        with:
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          plugin-marketplaces: https://github.com/roquerodrigo/ha-integration-dev-skill.git
+          plugins: ha-integration-dev@ha-integration-dev-skill
+          instructions: >-
+            In step 4, launch one more agent, on opus, that loads the
+            `ha-integration-dev:ha-integration-dev` skill with the Skill tool, reads its
+            `references/code-review.md` and the references it points to for what this
+            repository is (integration, card or companion SDK), and checks the changed lines
+            against them. A clear violation of a rule in those files counts like a CLAUDE.md
+            violation: validate it in step 5 and post it, citing the rule. Where CODE_STYLE.md
+            or CLAUDE.md of this repository says otherwise, they win. Do not run the audit
+            script, the linter or the tests: CI does.
