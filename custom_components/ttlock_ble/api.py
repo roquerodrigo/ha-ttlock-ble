@@ -12,20 +12,27 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
-from ttlock_ble import CLOUD_APPS, CloudConnectionError, CloudError, TTLockCloud
+from ttlock_ble import (
+    CLOUD_APPS,
+    CloudConnectionError,
+    CloudError,
+    SliderCheckError,
+    TTLockCloud,
+)
 
 from .const import CLOUD_ERR_NEW_DEVICE_LOGIN, HTTP_STATUS_UNAUTHORIZED
 from .exceptions import (
     TtlockBleApiClientAuthenticationError,
     TtlockBleApiClientCommunicationError,
     TtlockBleApiClientError,
+    TtlockBleApiClientSliderCheckError,
     TtlockBleApiClientVerificationRequiredError,
 )
 
 if TYPE_CHECKING:
     import httpx2
 
-    from ttlock_ble import VirtualKey
+    from ttlock_ble import SliderChallenge, VirtualKey
 
 
 class TtlockBleApiClient:
@@ -44,12 +51,36 @@ class TtlockBleApiClient:
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
 
-    async def async_request_verification_code(self, account: str) -> None:
-        """Ask the cloud to email a new-device-login code to `account`."""
+    async def async_get_slider_challenge(self, account: str) -> SliderChallenge:
+        """Fetch the slider puzzle the user solves before a code is sent."""
         try:
-            await self._cloud.request_login_verification_code(account)
+            return await self._cloud.get_slider_challenge(account)
         except CloudError as exc:
             raise self._classify_cloud_error(exc) from exc
+
+    async def async_request_verification_code(
+        self,
+        account: str,
+        *,
+        slider_position: int = 0,
+    ) -> None:
+        """Ask the cloud to email a new-device-login code to `account`."""
+        try:
+            await self._cloud.request_login_verification_code(
+                account,
+                x_width=slider_position,
+            )
+        except CloudError as exc:
+            error = (
+                TtlockBleApiClientSliderCheckError(str(exc))
+                if isinstance(exc, SliderCheckError)
+                else self._classify_cloud_error(exc)
+            )
+            # The form shows this to the user, and `alert` is the server's
+            # wording in the requested language; `description` often is not.
+            if alert := exc.body.get("alert"):
+                error = type(error)(str(alert))
+            raise error from exc
 
     async def async_validate_new_device_and_login(
         self,

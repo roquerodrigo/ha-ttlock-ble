@@ -85,7 +85,9 @@ Then choose how Home Assistant gets the lock's keys.
 
 Accounts are separate per app, even with the same email. The first time you
 sign in from this Home Assistant, TTLock emails you a verification code.
-Enter it in the next step.
+Before sending it, TTLock may ask you to solve its puzzle: the form shows a
+picture with a square outlined in white and a ruler, and you type the position
+of the square's left edge. Then enter the emailed code in the next step.
 
 Every lock on the account is added at once. If you started from a
 discovered lock, the account must hold a key for that lock.

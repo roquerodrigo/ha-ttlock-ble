@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import TYPE_CHECKING, cast
 
 import probatio
@@ -23,6 +24,7 @@ from .exceptions import (
     TtlockBleApiClientAuthenticationError,
     TtlockBleApiClientCommunicationError,
     TtlockBleApiClientError,
+    TtlockBleApiClientSliderCheckError,
     TtlockBleApiClientVerificationRequiredError,
 )
 from .manual_key import TtlockBleManualKey
@@ -33,19 +35,21 @@ if TYPE_CHECKING:
 
     from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 
-    from ttlock_ble import LockAdvertisement
+    from ttlock_ble import LockAdvertisement, SliderChallenge
 
     from .data import (
         TtlockBleConfigData,
         TtlockBleConfigEntry,
         TtlockBleCredentialsInput,
         TtlockBleManualKeyInput,
+        TtlockBleSliderInput,
         TtlockBleStoredKey,
         TtlockBleVerificationInput,
     )
 
 
 CONF_VERIFICATION_CODE = "verification_code"
+CONF_SLIDER_POSITION = "slider_position"
 ABORT_ALREADY_CONFIGURED = "already_configured"
 ABORT_NOT_A_LOCK = "not_a_lock"
 DEFAULT_PROTOCOL_TYPE = 5
@@ -196,6 +200,30 @@ def _verification_schema() -> probatio.Schema:
     )
 
 
+def _slider_schema(puzzle: SliderChallenge | None) -> probatio.Schema:
+    """Build the puzzle step's schema; without a puzzle, submitting fetches one."""
+    if puzzle is None:
+        return probatio.Schema({})
+    return probatio.Schema(
+        {
+            probatio.Required(CONF_SLIDER_POSITION): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0,
+                    max=puzzle.max_x_width,
+                    step=1,
+                    mode=selector.NumberSelectorMode.BOX,
+                ),
+            ),
+        },
+    )
+
+
+def _puzzle_markdown(puzzle: SliderChallenge) -> str:
+    """Embed the puzzle in the step description, which renders markdown."""
+    image = base64.b64encode(puzzle.ruler_svg().encode()).decode("ascii")
+    return f"![puzzle](data:image/svg+xml;base64,{image})"
+
+
 class TtlockBleFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     """Config flow for TTLock BLE."""
 
@@ -204,6 +232,8 @@ class TtlockBleFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     _username: str
     _password: str
     _cloud_app: str = DEFAULT_CLOUD_APP
+    _client: TtlockBleApiClient
+    _refusal: str = ""
     _discovery: BluetoothServiceInfoBleak | None = None
     _discovered_advertisement: LockAdvertisement | None = None
     _discovered_name: str = ""
@@ -292,6 +322,8 @@ class TtlockBleFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                     return created
             if errors.get("base") == "verification_required":
                 return await self.async_step_verify_code()
+            if errors.get("base") == "slider_required":
+                return await self.async_step_slider()
         return self.async_show_form(
             step_id="cloud",
             data_schema=_credentials_schema(
@@ -300,6 +332,7 @@ class TtlockBleFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
                 default_cloud_app=self._cloud_app,
             ),
             errors=errors,
+            description_placeholders={"reason": self._refusal},
         )
 
     async def async_step_manual(
@@ -327,6 +360,45 @@ class TtlockBleFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="manual",
             data_schema=_manual_key_schema(user_input or self._discovered_defaults()),
             errors=errors,
+        )
+
+    async def async_step_slider(
+        self,
+        user_input: TtlockBleSliderInput | None = None,
+    ) -> config_entries.ConfigFlowResult:
+        """
+        Have the user solve TTLock's slider puzzle so the code can be sent.
+
+        Every render fetches a new puzzle, as the cloud expects after a
+        wrong answer. The answer is only ever the number the user typed.
+        """
+        errors: dict[str, str] = {}
+        if user_input is not None and CONF_SLIDER_POSITION in user_input:
+            errors = await self._async_request_verification_code(
+                slider_position=int(user_input["slider_position"]),
+            )
+            if errors["base"] == "verification_required":
+                return await self.async_step_verify_code()
+            if errors["base"] == "slider_required":
+                errors = {"base": "slider_failed"}
+        puzzle: SliderChallenge | None = None
+        try:
+            puzzle = await self._client.async_get_slider_challenge(self._username)
+        except TtlockBleApiClientCommunicationError as exc:
+            LOGGER.error("Failed to fetch the slider puzzle: %s", exc)
+            errors = {"base": "connection"}
+        except TtlockBleApiClientError as exc:
+            LOGGER.error("Failed to fetch the slider puzzle: %s", exc)
+            self._refusal = str(exc)
+            errors = {"base": "code_not_sent"}
+        return self.async_show_form(
+            step_id="slider",
+            data_schema=_slider_schema(puzzle),
+            errors=errors,
+            description_placeholders={
+                "puzzle": _puzzle_markdown(puzzle) if puzzle else "",
+                "reason": self._refusal,
+            },
         )
 
     async def async_step_verify_code(
@@ -557,12 +629,12 @@ class TtlockBleFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_login_and_maybe_request_code(self) -> dict[str, str]:
         """Try the cloud login; on -1014 emit the verification code."""
-        client = self._api_client()
+        client = self._client = self._api_client()
         try:
             await client.async_login(self._username, self._password)
         except TtlockBleApiClientVerificationRequiredError as exc:
             LOGGER.info("Cloud requested new-device verification: %s", exc)
-            return await self._async_request_verification_code(client)
+            return await self._async_request_verification_code()
         except TtlockBleApiClientAuthenticationError as exc:
             LOGGER.warning("Cloud login rejected: %s", exc)
             return {"base": "auth"}
@@ -576,17 +648,25 @@ class TtlockBleFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_request_verification_code(
         self,
-        client: TtlockBleApiClient,
+        *,
+        slider_position: int = 0,
     ) -> dict[str, str]:
         """Ask the cloud to email a verification code."""
         try:
-            await client.async_request_verification_code(self._username)
+            await self._client.async_request_verification_code(
+                self._username,
+                slider_position=slider_position,
+            )
+        except TtlockBleApiClientSliderCheckError as exc:
+            LOGGER.info("Cloud asked for its slider puzzle: %s", exc)
+            return {"base": "slider_required"}
         except TtlockBleApiClientCommunicationError as exc:
             LOGGER.error("Failed to request verification code: %s", exc)
             return {"base": "connection"}
         except TtlockBleApiClientError as exc:
-            LOGGER.exception("Unknown error requesting verification code: %s", exc)
-            return {"base": "unknown"}
+            LOGGER.error("Failed to request verification code: %s", exc)
+            self._refusal = str(exc)
+            return {"base": "code_not_sent"}
         return {"base": "verification_required"}
 
     async def _async_validate_code_and_login(self, code: str) -> dict[str, str]:
