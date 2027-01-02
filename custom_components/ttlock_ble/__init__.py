@@ -26,11 +26,12 @@ from .coordinator import TtlockBleDataUpdateCoordinator
 from .credential_store import async_get_credential_store
 from .data import TtlockBleData, TtlockBleLogCursor
 from .device_description_store import async_get_device_description_store
+from .device_lifecycle import TtlockBleDeviceLifecycle
 from .passcode_ledger import TtlockBlePasscodeLedger
 from .record_store import async_get_record_store
 
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import CALLBACK_TYPE, HomeAssistant
     from homeassistant.helpers.device_registry import DeviceEntry
 
     from .data import (
@@ -102,14 +103,25 @@ async def async_setup_entry(
     config = cast("TtlockBleConfigData", entry.data)
     _async_prune_stale_devices(hass, entry, config)
     stored_keys: list[TtlockBleStoredKey] = list(config["keys"])
-    virtual_keys = [VirtualKey.from_dict(dict(k)) for k in stored_keys]
+    record_store = await async_get_record_store(hass)
+    description_store = await async_get_device_description_store(hass)
+    clock_sync_store = await async_get_clock_sync_store(hass)
+    credential_store = await async_get_credential_store(hass)
+    # Take the device snapshot only after storage I/O, then bind its listener
+    # without yielding so an enable cannot fall between filtering and tracking.
+    lifecycle = TtlockBleDeviceLifecycle(hass, entry)
+    virtual_keys = [
+        VirtualKey.from_dict(dict(k))
+        for k in stored_keys
+        if lifecycle.async_enabled(k["lockMac"])
+    ]
 
     permanent_connection = bool(entry.options.get(CONF_PERMANENT_CONNECTION, False))
-    record_store = await async_get_record_store(hass)
     connections: dict[str, TtlockBleConnection] = {
         key.lockMac: TtlockBleConnection(
             hass,
             key,
+            work_allowed=partial(lifecycle.async_enabled, key.lockMac),
             log_cursor=TtlockBleLogCursor(
                 records=record_store.seen(key.lockMac),
                 seeded=record_store.is_seeded(key.lockMac),
@@ -118,16 +130,6 @@ async def async_setup_entry(
         )
         for key in virtual_keys
     }
-    # Only the permanent connection holds a session open. Otherwise the
-    # lock is left alone until a command needs it, or until it advertises
-    # that it has records worth reading.
-    if permanent_connection:
-        for connection in connections.values():
-            await connection.async_start()
-
-    description_store = await async_get_device_description_store(hass)
-    clock_sync_store = await async_get_clock_sync_store(hass)
-    credential_store = await async_get_credential_store(hass)
     coordinator = TtlockBleDataUpdateCoordinator(
         hass=hass,
         connections=connections,
@@ -136,29 +138,19 @@ async def async_setup_entry(
         credentials=credential_store,
     )
 
-    bluetooth_unsubs = TtlockBleAdvertisementTracker(hass, coordinator).async_register(
-        virtual_keys,
+    bluetooth_unsubs: list[CALLBACK_TYPE] = []
+    lifecycle.async_bind(connections, coordinator, bluetooth_unsubs)
+    entry.async_on_unload(lifecycle.async_unload)
+    bluetooth_unsubs.extend(
+        TtlockBleAdvertisementTracker(hass, coordinator).async_register(virtual_keys)
     )
     passcode_ledger = TtlockBlePasscodeLedger(hass, credential_store, coordinator)
     for unsubscribe in passcode_ledger.async_track_learning(virtual_keys):
         entry.async_on_unload(unsubscribe)
 
-    async def _stop_connections() -> None:
+    if permanent_connection:
         for connection in connections.values():
-            await connection.async_stop()
-
-    @callback
-    def _stop_advertisement_tracking() -> None:
-        for unsub in bluetooth_unsubs:
-            unsub()
-
-    # Registered before the platforms are forwarded, so a platform that fails
-    # to import still gets its connections stopped. Otherwise the entry sits in
-    # SETUP_ERROR with one reconnect loop per lock holding the locks' single
-    # BLE slots, and each retry stacks another set on top. Callbacks run
-    # last-registered-first, so tracking stops before the connections do.
-    entry.async_on_unload(_stop_connections)
-    entry.async_on_unload(_stop_advertisement_tracking)
+            await connection.async_start()
 
     # No refresh at setup: it would open a BLE session for a reading the
     # lock hands out for free the next time it advertises awake. Until
@@ -170,9 +162,11 @@ async def async_setup_entry(
         coordinator=coordinator,
         bluetooth_unsubs=bluetooth_unsubs,
         command_journal=TtlockBleCommandJournal(),
+        lifecycle=lifecycle,
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    lifecycle.async_track_devices()
     for unsubscribe in passcode_ledger.async_track_forgetting(virtual_keys):
         entry.async_on_unload(unsubscribe)
     return True
@@ -189,4 +183,8 @@ async def async_unload_entry(
     registered on the entry at setup time instead, so it also runs when
     setup itself fails part-way through.
     """
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded and entry.runtime_data.lifecycle is not None:
+        entry.runtime_data.lifecycle.async_unload()
+        await entry.runtime_data.lifecycle.async_wait_closed()
+    return unloaded

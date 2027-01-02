@@ -80,6 +80,8 @@ class TtlockBleAdvertisementTracker:
         _change: BluetoothChange,
     ) -> None:
         """Publish whatever the advertisement carries, and nothing more."""
+        if not self._coordinator.async_device_enabled(mac):
+            return
         advertisement = decode_lock_advertisement(mac, service_info.manufacturer_data)
         if advertisement is not None:
             self._coordinator.async_apply_advertisement(mac, advertisement)

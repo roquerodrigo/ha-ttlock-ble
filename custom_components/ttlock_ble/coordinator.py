@@ -34,6 +34,7 @@ from ttlock_ble import LockFeature, LockState
 from .const import DOMAIN, LOGGER
 from .credential_type import TtlockBleCredentialType
 from .data import TtlockBleKnownCredential
+from .device_lifecycle import device_enabled
 from .key_privileges import can_administer, may_hold
 
 if TYPE_CHECKING:
@@ -139,6 +140,39 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         self._log_retries: dict[str, CALLBACK_TYPE] = {}
         self._state_probes: dict[str, CALLBACK_TYPE] = {}
         self._state_probe_attempts: dict[str, int] = {}
+        self._stopped = False
+        self._disabled_devices: set[str] = set()
+        self._device_tasks: dict[
+            str, set[asyncio.Task[None] | asyncio.Task[TtlockBleLockState]]
+        ] = {}
+
+    @callback
+    def async_device_enabled(self, mac: str) -> bool:
+        """Reject callbacks and retries after a device or entry stops."""
+        return (
+            not self._stopped
+            and mac not in self._disabled_devices
+            and mac in self._connections
+            and device_enabled(self.hass, mac, self.config_entry.entry_id)
+        )
+
+    @callback
+    def async_disable_device(self, mac: str) -> None:
+        """Cancel one lock's timers and in-flight coordinator work."""
+        self._disabled_devices.add(mac)
+        self._async_cancel_log_retry(mac)
+        self._async_cancel_state_probe(mac)
+        self._records_pending.pop(mac, None)
+        for task in self._device_tasks.get(mac, set()):
+            if not task.cancelling():
+                task.cancel()
+
+    def _async_track_task(
+        self, mac: str, task: asyncio.Task[None] | asyncio.Task[TtlockBleLockState]
+    ) -> None:
+        tasks = self._device_tasks.setdefault(mac, set())
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
 
     async def async_shutdown(self) -> None:
         """
@@ -153,13 +187,12 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         against a lock the user may have removed, every cooldown, for
         the rest of the Home Assistant run.
         """
-        for cancel in self._log_retries.values():
-            cancel()
-        self._log_retries.clear()
-        for cancel in self._state_probes.values():
-            cancel()
-        self._state_probes.clear()
-        self._state_probe_attempts.clear()
+        self._stopped = True
+        for mac in self._connections:
+            self.async_disable_device(mac)
+        tasks = [task for tasks in self._device_tasks.values() for task in tasks]
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
         await super().async_shutdown()
 
     @property
@@ -227,6 +260,8 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         attempts to reach, and its own advertisements report the state
         again as soon as it wakes.
         """
+        if not self.async_device_enabled(mac):
+            return
         state_name = (
             "UNKNOWN"
             if advertisement.lock_state is None
@@ -275,6 +310,8 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         the cooldown itself schedules another attempt. The total is capped
         to avoid polling a dormant lock indefinitely.
         """
+        if not self.async_device_enabled(mac):
+            return
         if self.async_has_state(mac):
             self._async_cancel_state_probe(mac)
             return
@@ -290,16 +327,30 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
             partial(self._async_clear_state_probe, mac),
         )
         LOGGER.debug("No bolt position known for %s, reading it over BLE", mac)
-        self.config_entry.async_create_task(
+        task = self.config_entry.async_create_task(
             self.hass,
-            self.async_request_refresh(),
+            self._async_probe_device(mac),
             name=f"{DOMAIN}.state_probe.{mac}",
         )
+        self._async_track_task(mac, task)
+
+    async def _async_probe_device(self, mac: str) -> None:
+        if not self.async_device_enabled(mac):
+            return
+        try:
+            result = await self._async_poll(self._connections[mac])
+        except Exception as exc:  # noqa: BLE001
+            LOGGER.warning("Failed to poll %s: %s", mac, exc)
+            result = {"locked": None, "battery_level": None}
+        if self.async_device_enabled(mac):
+            self.async_set_updated_data({**(self.data or {}), mac: result})
 
     @callback
     def _async_clear_state_probe(self, mac: str, _now: datetime) -> None:
         """Retry an unknown position without waiting for another advertisement."""
         self._state_probes.pop(mac, None)
+        if not self.async_device_enabled(mac):
+            return
         if self.async_has_state(mac):
             self._async_cancel_state_probe(mac)
             return
@@ -366,15 +417,18 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         deliberately left alone, so further advertisements do not turn
         the level into a BLE session apiece.
         """
+        if not self.async_device_enabled(mac):
+            return
         connection = self._connections.get(mac)
         if connection is None or mac in self._log_fetches or mac in self._log_retries:
             return
         self._log_fetches.add(mac)
-        self.config_entry.async_create_task(
+        task = self.config_entry.async_create_task(
             self.hass,
             self._async_fetch_operation_log(mac, connection),
             name=f"{DOMAIN}.advertised_operation_log.{mac}",
         )
+        self._async_track_task(mac, task)
 
     @callback
     def _async_schedule_log_retry(self, mac: str) -> None:
@@ -388,6 +442,8 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         timer is the only thing that gets us back.
         """
         self._async_cancel_log_retry(mac)
+        if not self.async_device_enabled(mac):
+            return
         self._log_retries[mac] = async_call_later(
             self.hass,
             LOG_RETRY_COOLDOWN_SECONDS,
@@ -419,6 +475,9 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
         connection: TtlockBleConnection,
     ) -> None:
         """Read the log once so the connection dispatches whatever is new."""
+        if not self.async_device_enabled(mac):
+            self._log_fetches.discard(mac)
+            return
         LOGGER.debug("Advertised records pending for %s, reading the log", mac)
         try:
             await connection.async_get_operation_log()
@@ -441,18 +500,23 @@ class TtlockBleDataUpdateCoordinator(DataUpdateCoordinator["TtlockBleCoordinator
             await self._async_read_credentials(connection)
         finally:
             self._log_fetches.discard(mac)
-            if self._records_pending.get(mac, False):
+            if self.async_device_enabled(mac) and self._records_pending.get(mac, False):
                 self._async_schedule_log_retry(mac)
 
     async def _async_update_data(self) -> TtlockBleCoordinatorData:
         """Poll every connection once and return the aggregated state map."""
         poll_tasks = {
-            mac: self._async_poll(connection)
+            mac: self.hass.async_create_task(self._async_poll(connection))
             for mac, connection in self._connections.items()
+            if self.async_device_enabled(mac)
         }
+        for mac, task in poll_tasks.items():
+            self._async_track_task(mac, task)
         results = await asyncio.gather(*poll_tasks.values(), return_exceptions=True)
         state: TtlockBleCoordinatorData = {}
         for mac, result in zip(poll_tasks, results, strict=True):
+            if not self.async_device_enabled(mac):
+                continue
             if isinstance(result, BaseException):
                 LOGGER.warning("Failed to poll %s: %s", mac, result)
                 state[mac] = {"locked": None, "battery_level": None}

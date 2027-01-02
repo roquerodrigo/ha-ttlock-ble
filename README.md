@@ -148,6 +148,13 @@ bolt about every two seconds while connected. This costs the lock battery. While
 the connection is open the lock stops broadcasting, so Home Assistant reads
 its log after every event the lock sends instead.
 
+Disabling a lock's device in Home Assistant stops its Bluetooth connection and
+background reads, including pending retries and permanent connections. Other
+enabled locks keep running. Re-enabling the device reloads the integration;
+Home Assistant normally waits about 30 seconds for enabled entities before
+doing so. This reload can briefly restart connections for other locks in the
+same entry. Stored keys and last-known-state behaviour are unchanged.
+
 ## Entities
 
 Each lock is a device, named after the lock, with the model, hardware and

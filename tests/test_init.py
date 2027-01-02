@@ -84,7 +84,7 @@ async def test_an_undecodable_advertisement_reads_the_unknown_position(
     service_info = MagicMock()
     service_info.manufacturer_data = {}
     with patch.object(
-        entry.runtime_data.coordinator, "async_request_refresh"
+        entry.runtime_data.coordinator, "_async_probe_device"
     ) as mocked_refresh:
         captured_callbacks[0](service_info, MagicMock())
         await hass.async_block_till_done()
