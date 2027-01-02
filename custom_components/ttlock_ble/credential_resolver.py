@@ -117,7 +117,9 @@ class TtlockBleCredentialResolver:
         command = BLE_APP_RECORD_COMMANDS.get(record.record_type)
         if command is None:
             return None
-        issued = self._commands.find(mac, command, record.operate_date)
+        issued = self._commands.find(
+            mac, command, record.uid, record.record_id, record.record_number
+        )
         if issued is not None and issued.user_name is not None:
             return f"{issued.user_name} (via {HOME_ASSISTANT_NAME})"
         if issued is not None or record.uid == 0:

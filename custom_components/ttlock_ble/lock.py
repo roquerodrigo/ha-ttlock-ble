@@ -300,9 +300,9 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
             moving = False
             try:
                 if action is TtlockBleLockCommand.LOCK:
-                    lock_time = await self._connection.async_lock()
+                    result = await self._connection.async_lock()
                 else:
-                    lock_time = await self._connection.async_unlock()
+                    result = await self._connection.async_unlock()
             except TTLockError as exc:
                 LOGGER.warning(
                     "BLE %s failed for %s: %s",
@@ -313,14 +313,17 @@ class TtlockBleLock(TtlockBleEntity, LockEntity):
                 msg = f"Failed to {action} {self._key.lockMac}: {exc}"
                 raise HomeAssistantError(msg) from exc
             else:
-                # Without the lock's clock there is nothing precise enough to
-                # tell this command's record from an official-app one.
-                if lock_time is not None:
+                if (
+                    result is not None
+                    and result.uid is not None
+                    and result.record_id is not None
+                ):
                     self._command_journal.note(
                         self._key.lockMac,
                         TtlockBleIssuedCommand(
                             command=action,
-                            lock_time=lock_time,
+                            uid=result.uid,
+                            record_id=result.record_id,
                             user_name=user_name,
                         ),
                     )

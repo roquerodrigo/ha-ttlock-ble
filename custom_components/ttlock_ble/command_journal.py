@@ -1,64 +1,65 @@
-"""TtlockBleCommandJournal — the commands Home Assistant sent to each lock."""
+"""Match Home Assistant commands to their acknowledged operation records."""
 
 from __future__ import annotations
 
 from collections import deque
-from datetime import timedelta
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from .data import TtlockBleIssuedCommand
     from .lock_command import TtlockBleLockCommand
 
-# Enough for every command whose record may still be unread.
 COMMAND_JOURNAL_WINDOW = 16
-
-# How far a record's stamp may fall from the clock reading taken after its
-# command. Both come from the lock's own clock, so this only covers the
-# command's execution and the clock read that follows it.
-COMMAND_MATCH_TOLERANCE = timedelta(seconds=5)
 
 
 class TtlockBleCommandJournal:
-    """
-    Recent commands sent to each lock, to tell their records from an app's.
-
-    The lock files a command from this integration under the same record
-    type and user id as one from the official app signed in to the same
-    account, so the record alone cannot say which of the two it was. What
-    can is that a command was sent at the moment the record is stamped.
-
-    Kept in memory only: a record is read seconds after its command.
-    """
+    """Retain bounded command identities, without estimating from record times."""
 
     def __init__(self, window: int = COMMAND_JOURNAL_WINDOW) -> None:
-        """Start with no commands noted."""
+        """Start with no acknowledged commands or bound records."""
         self._window = window
         self._commands: dict[str, deque[TtlockBleIssuedCommand]] = {}
+        self._record_matches: dict[str, dict[int, TtlockBleIssuedCommand]] = {}
 
     def note(self, mac: str, command: TtlockBleIssuedCommand) -> None:
-        """Remember a command the lock `mac` confirmed."""
-        self._commands.setdefault(mac, deque(maxlen=self._window)).append(command)
+        """Remember an acknowledged command and discard expired record bindings."""
+        commands = self._commands.setdefault(mac, deque(maxlen=self._window))
+        commands.append(command)
+        self._record_matches[mac] = {
+            number: issued
+            for number, issued in self._record_matches.get(mac, {}).items()
+            if any(issued is current for current in commands)
+        }
 
     def find(
         self,
         mac: str,
         command: TtlockBleLockCommand,
-        stamped_at: datetime | None,
+        uid: int | None,
+        record_id: int | None,
+        record_number: int,
     ) -> TtlockBleIssuedCommand | None:
-        """Return the `command` sent to `mac` that a record stamped then is of."""
-        if stamped_at is None:
+        """Match one exact acknowledgement, shared by listeners of the same record."""
+        if uid is None or record_id is None:
             return None
         candidates = [
             issued
             for issued in self._commands.get(mac, ())
             if issued.command is command
-            and abs(issued.lock_time - stamped_at) <= COMMAND_MATCH_TOLERANCE
+            and issued.uid == uid
+            and issued.record_id == record_id
         ]
-        return min(
-            candidates,
-            key=lambda issued: abs(issued.lock_time - stamped_at),
-            default=None,
-        )
+        if len(candidates) != 1:
+            return None
+        issued = candidates[0]
+        matches = self._record_matches.setdefault(mac, {})
+        previous = matches.get(record_number)
+        if previous is not None and previous is not issued:
+            return None
+        if any(
+            number != record_number and match is issued
+            for number, match in matches.items()
+        ):
+            return None
+        matches[record_number] = issued
+        return issued

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from homeassistant.components.bluetooth import async_ble_device_from_address
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ttlock_ble import TTLockClient, TTLockError
+from ttlock_ble import LockCommandResult, TTLockClient, TTLockError
 
 from .connection_quality import TtlockBleConnectionQuality
 from .const import DOMAIN, LOGGER
@@ -363,21 +363,19 @@ class TtlockBleConnection:
                 return False
             return True
 
-    async def async_lock(self) -> datetime | None:
+    async def async_lock(self) -> LockCommandResult | None:
         """
         Send a LOCK command on the live connection (raises on failure).
 
-        Returns the lock's clock read right after it, or `None` when that
-        read failed: the command itself still succeeded.
+        Returns the SDK acknowledgement identity, with absent fields left unknown.
         """
         return await self._async_run_command("lock")
 
-    async def async_unlock(self) -> datetime | None:
+    async def async_unlock(self) -> LockCommandResult | None:
         """
         Send an UNLOCK command on the live connection (raises on failure).
 
-        Returns the lock's clock read right after it, or `None` when that
-        read failed: the command itself still succeeded.
+        Returns the SDK acknowledgement identity, with absent fields left unknown.
         """
         return await self._async_run_command("unlock")
 
@@ -464,7 +462,7 @@ class TtlockBleConnection:
                 )
         return new_entries
 
-    async def _async_run_command(self, action: str) -> datetime | None:
+    async def _async_run_command(self, action: str) -> LockCommandResult | None:
         """
         Acquire the lock, ensure connected, then run one command on it.
 
@@ -484,21 +482,10 @@ class TtlockBleConnection:
                 raise TTLockError(msg)
             try:
                 if action == "lock":
-                    await client.lock()
-                elif action == "unlock":
-                    await client.unlock()
-                else:
-                    await client.set_lock_sound(enabled=action == "sound_on")
-                if action in ("lock", "unlock"):
-                    try:
-                        return await client.get_lock_time()
-                    except Exception as exc:  # noqa: BLE001
-                        LOGGER.debug(
-                            "get_lock_time after %s failed for %s: %s",
-                            action,
-                            self._key.lockMac,
-                            exc,
-                        )
+                    return await client.lock()
+                if action == "unlock":
+                    return await client.unlock()
+                await client.set_lock_sound(enabled=action == "sound_on")
             except TTLockError:
                 await self._async_disconnect_locked()
                 raise
