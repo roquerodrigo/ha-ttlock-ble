@@ -243,8 +243,20 @@ Each event carries these attributes:
 | `credential`        | The fingerprint number, card number, accessory MAC or passcode label       |
 | `credential_name`   | The name you gave the credential, or `Home Assistant`                      |
 | `uid`               | The user ID in the record                                                  |
+| `record_id`         | Lock operation ID, when the lock supplies it                               |
+| `command_context_id` | Original HA command context ID, only for an exactly matched command       |
+| `command_user_id`   | Original HA caller account ID, when that matched command has one           |
 | `key_id`            | The key ID in the record                                                   |
 | `accessory_battery` | The battery of the keypad or key fob used                                  |
+
+Command metadata is available only while the acknowledged command remains in the
+bounded in-memory journal. It is omitted for unmatched or ambiguous records and
+records from other apps, the keypad or a card. `command_user_id` is the original
+Home Assistant caller, not a credential-owner name or an external controller's
+user. These attributes do not change the event's own HA context or grant access.
+`record_id` is the SDK's acknowledgement identity, not the operation-log cursor
+`record_number`. Consumers must match exact contexts and identities, not timestamps.
+No passcode or caller-supplied controller label is included in command metadata.
 
 All but `record_type` and `battery` appear only when the record carries them.
 A refused passcode has no `credential`.

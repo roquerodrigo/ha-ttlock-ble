@@ -259,6 +259,13 @@ class TtlockBleLogEvent(TtlockBleEntity, EventEntity):
             attributes["timestamp"] = entry.operate_date.isoformat()
         if entry.uid is not None:
             attributes["uid"] = entry.uid
+        if entry.record_id is not None:
+            attributes["record_id"] = entry.record_id
+        command = self._resolver.command_for_record(self._key.lockMac, entry)
+        if command is not None and command.context_id is not None:
+            attributes["command_context_id"] = command.context_id
+            if command.user_id is not None:
+                attributes["command_user_id"] = command.user_id
         credential = self._resolver.resolve(self._key.lockMac, entry)
         if credential.credential_type is not None:
             attributes["credential_type"] = credential.credential_type.value
