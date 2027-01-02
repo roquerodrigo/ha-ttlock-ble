@@ -5,10 +5,32 @@ on:
     types: [opened, ready_for_review, reopened]
   issue_comment:
     types: [created]
+  workflow_run:
+    workflows: [Commit lint]
+    types: [completed]
 
 permissions: {}
 
 jobs:
+  request:
+    name: Request
+    if: >-
+      (github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name != github.repository)
+      || (github.event_name == 'issue_comment'
+      && github.event.issue.pull_request
+      && startsWith(github.event.comment.body, '@claude review')
+      && github.event.comment.user.login == github.event.issue.user.login
+      && !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request
+        uses: roquerodrigo/workflows/actions/request-code-review@main
+        with:
+          token: ${{ secrets.RELEASE_TOKEN }}
+
   review:
     name: Review
     if: >-
