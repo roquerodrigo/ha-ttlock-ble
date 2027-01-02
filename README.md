@@ -166,6 +166,7 @@ firmware the lock reports about itself.
 | Signal quality          | Sensor        | The same signal as a percentage. Diagnostic                   |
 | Connection time         | Sensor        | Seconds the last connection took to open. Diagnostic          |
 | Connection success rate | Sensor        | Share of the last 20 connection attempts that worked. Diagnostic |
+| Last connect attempt    | Sensor        | When the last connection attempt finished; outcome, duration and error in its attributes. Diagnostic |
 | Clock drift             | Sensor        | Seconds the lock's clock was off when last checked. Diagnostic |
 | Sound                   | Switch        | The lock's beep. Admin key only (see Credentials below)       |
 
@@ -173,7 +174,9 @@ Bluetooth connection is off most of the time on a healthy lock, because Home
 Assistant connects only when needed. Last seen and the signal sensors tell
 you whether the lock is in range. Signal strength names the adapter or proxy
 that heard the lock in its `source` attribute. Signal quality reads 0 % at
--100 dBm and 100 % at -50 dBm.
+-100 dBm and 100 % at -50 dBm. Last connect attempt says what happened most
+recently — connected, failed on the radio, or skipped because no scanner had
+heard the lock — with the duration and error in its attributes.
 
 ### Credentials
 

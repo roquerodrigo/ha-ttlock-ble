@@ -533,6 +533,12 @@ class TtlockBleConnection:
             connectable=True,
         )
         if device is None:
+            LOGGER.info(
+                "BLE connect skipped for %s: lock not discoverable",
+                self._key.lockMac,
+            )
+            self._quality.record_skipped("lock not discoverable")
+            self._broadcast_quality()
             return None
         client = TTLockClient.from_ble_device(
             device,
@@ -554,13 +560,21 @@ class TtlockBleConnection:
             # lock. The half-open session is closed here rather than
             # left to the firmware's idle timeout.
             client.remove_event_listener(self._on_event)
-            LOGGER.debug("BLE connect failed for %s: %s", self._key.lockMac, exc)
+            elapsed = time.monotonic() - started_at
+            LOGGER.warning(
+                "BLE connect failed for %s after %.1fs: %s",
+                self._key.lockMac,
+                elapsed,
+                exc,
+            )
             with contextlib.suppress(Exception):
                 await client.disconnect()
-            self._quality.record_failure()
+            self._quality.record_failure(elapsed, str(exc))
             self._broadcast_quality()
             return None
-        self._quality.record_success(time.monotonic() - started_at)
+        elapsed = time.monotonic() - started_at
+        LOGGER.info("BLE connected to %s in %.1fs", self._key.lockMac, elapsed)
+        self._quality.record_success(elapsed)
         self._broadcast_quality()
         self._client = client
         self._disconnected.clear()

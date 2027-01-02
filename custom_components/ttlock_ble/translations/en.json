@@ -175,6 +175,9 @@
       "fingerprint_count": {
         "name": "Enrolled fingerprints"
       },
+      "last_connect_attempt": {
+        "name": "Last connect attempt"
+      },
       "last_seen": {
         "name": "Last seen"
       },

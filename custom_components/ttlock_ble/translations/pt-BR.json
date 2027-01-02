@@ -175,6 +175,9 @@
       "fingerprint_count": {
         "name": "Digitais cadastradas"
       },
+      "last_connect_attempt": {
+        "name": "Última tentativa de conexão"
+      },
       "last_seen": {
         "name": "Visto por último"
       },

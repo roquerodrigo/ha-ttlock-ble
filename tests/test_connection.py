@@ -284,6 +284,8 @@ async def test_query_state_returns_none_when_device_missing(
     conn = TtlockBleConnection(hass, sample_virtual_key)
     assert await conn.async_query_state() is None
     mock_ttlock_client.connect.assert_not_awaited()
+    assert conn.quality.last_attempt_result == "skipped"
+    assert conn.quality.attempts == 0
 
 
 async def test_query_state_returns_none_when_connect_fails(
@@ -295,6 +297,10 @@ async def test_query_state_returns_none_when_connect_fails(
     mock_ttlock_client.connect = AsyncMock(side_effect=TTLockError("ble fail"))
     conn = TtlockBleConnection(hass, sample_virtual_key)
     assert await conn.async_query_state() is None
+    assert conn.quality.last_attempt_result == "failed"
+    assert conn.quality.last_error is not None
+    assert "ble fail" in conn.quality.last_error
+    assert conn.quality.failures == 1
 
 
 async def test_query_state_happy_path(

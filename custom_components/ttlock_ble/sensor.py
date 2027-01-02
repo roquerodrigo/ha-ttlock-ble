@@ -88,6 +88,7 @@ async def async_setup_entry(
             TtlockBleSignalQualitySensor(data.coordinator, key),
             TtlockBleConnectTimeSensor(data.coordinator, key),
             TtlockBleConnectionSuccessRateSensor(data.coordinator, key),
+            TtlockBleLastConnectAttemptSensor(data.coordinator, key),
             TtlockBleClockDriftSensor(data.coordinator, key),
             TtlockBleLastUnlockedBySensor(data.coordinator, key, resolver),
             *(
@@ -489,6 +490,62 @@ class TtlockBleConnectionSuccessRateSensor(TtlockBleEntity, SensorEntity):
         return {
             "attempts": self._quality.attempts,
             "failures": self._quality.failures,
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Follow every session attempt with the lock."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                quality_signal(self._key.lockMac),
+                self.async_write_ha_state,
+            ),
+        )
+
+    @property
+    def _quality(self) -> TtlockBleConnectionQuality:
+        """Return the session attempt history of this lock."""
+        return self.coordinator.connections[self._key.lockMac].quality
+
+
+class TtlockBleLastConnectAttemptSensor(TtlockBleEntity, SensorEntity):
+    """
+    When the last BLE session attempt with the lock finished, and how it went.
+
+    The success rate says how the link has been doing in aggregate;
+    this says what happened most recently — connected, failed on the
+    radio, or skipped because no scanner had heard the lock — with
+    the duration and error carried as attributes. It is the reading
+    that answers "did it even try?" after a stale lock state.
+    """
+
+    _attr_translation_key = "last_connect_attempt"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:bluetooth-connect"
+
+    @property
+    def unique_id(self) -> str:
+        """Return a stable unique id for this entity."""
+        return f"{self._key.lockMac}_last_connect_attempt"
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return when the most recent attempt finished, if any."""
+        return self._quality.last_attempt_at
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | float | int | None]:
+        """Carry the outcome, duration and error of the most recent attempt."""
+        quality = self._quality
+        seconds = quality.last_attempt_seconds
+        return {
+            "result": quality.last_attempt_result,
+            "duration_seconds": round(seconds, 2) if seconds is not None else None,
+            "error": quality.last_error,
+            "attempts": quality.attempts,
+            "failures": quality.failures,
         }
 
     async def async_added_to_hass(self) -> None:
