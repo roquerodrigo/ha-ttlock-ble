@@ -522,6 +522,214 @@ async def test_a_known_position_stops_the_reads(hass) -> None:
     refresh.assert_not_called()
 
 
+def _age_unlocked_reading(coordinator) -> None:
+    """Backdate the stored unlocked reading past the stale-probe threshold."""
+    from custom_components.ttlock_ble.coordinator import (
+        STALE_UNLOCKED_PROBE_AFTER_SECONDS,
+    )
+
+    snapshot = coordinator.data[MAC]
+    assert snapshot["locked"] is False
+    assert snapshot["observed_at"] is not None
+    snapshot["observed_at"] -= STALE_UNLOCKED_PROBE_AFTER_SECONDS + 1
+
+
+async def test_a_stale_unlocked_reading_is_probed(hass) -> None:
+    """A missed auto-lock leaves unlocked showing; a dormant sighting re-reads it."""
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    _age_unlocked_reading(coordinator)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=True, dormant=True)
+        )
+        await hass.async_block_till_done()
+    refresh.assert_called_once()
+
+
+async def test_a_fresh_unlocked_reading_is_not_probed(hass) -> None:
+    """A door just unlocked is not second-guessed on the next advertisement."""
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=True, dormant=True)
+        )
+        await hass.async_block_till_done()
+    refresh.assert_not_called()
+
+
+async def test_a_fresh_unlocked_reading_is_probed_once_it_turns_stale(hass) -> None:
+    """No new advertisement is needed: the stale check arms its own timer.
+
+    A dormant lock advertises an identical payload, which the bluetooth
+    stack dedupes, so the advertisement that would re-run the check
+    after the threshold may never arrive.
+    """
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import (
+        STALE_UNLOCKED_PROBE_AFTER_SECONDS,
+    )
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+        await hass.async_block_till_done()
+        refresh.assert_not_called()
+        _age_unlocked_reading(coordinator)
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow()
+            + timedelta(seconds=STALE_UNLOCKED_PROBE_AFTER_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+    refresh.assert_called_once()
+
+
+async def test_a_stale_unlocked_probe_retries_after_the_cooldown(hass) -> None:
+    """A probe that still reads stale-unlocked is retried, not cancelled."""
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import STATE_PROBE_COOLDOWN_SECONDS
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    _age_unlocked_reading(coordinator)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=True, dormant=True)
+        )
+        await hass.async_block_till_done()
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+    assert refresh.call_count == 2
+
+
+async def test_stale_unlocked_probe_retries_back_off(hass) -> None:
+    """Each retry waits twice as long as the previous gap."""
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import STATE_PROBE_COOLDOWN_SECONDS
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    _age_unlocked_reading(coordinator)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=True, dormant=True)
+        )
+        await hass.async_block_till_done()
+        # First retry after one cooldown.
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+        assert refresh.call_count == 2
+        # Second retry needs two cooldowns, not one.
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+        assert refresh.call_count == 2
+        async_fire_time_changed(
+            hass,
+            dt_util.utcnow() + timedelta(seconds=2 * STATE_PROBE_COOLDOWN_SECONDS + 1),
+        )
+        await hass.async_block_till_done()
+        assert refresh.call_count == 3
+
+
+async def test_stale_unlocked_probes_are_capped_per_episode(hass) -> None:
+    """A door genuinely left unlocked does not become a connect per cooldown."""
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import (
+        STALE_UNLOCKED_PROBE_MAX_ATTEMPTS,
+        STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS,
+    )
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    _age_unlocked_reading(coordinator)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        for _ in range(STALE_UNLOCKED_PROBE_MAX_ATTEMPTS + 2):
+            coordinator.async_apply_advertisement(
+                MAC, _advertisement(unlocked=True, dormant=True)
+            )
+            await hass.async_block_till_done()
+            async_fire_time_changed(
+                hass,
+                dt_util.utcnow()
+                + timedelta(seconds=STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS + 1),
+            )
+            await hass.async_block_till_done()
+    assert refresh.call_count == STALE_UNLOCKED_PROBE_MAX_ATTEMPTS
+
+
+async def test_a_locked_sighting_resets_the_stale_unlocked_budget(hass) -> None:
+    """The next unlocked episode gets a fresh probe budget."""
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.ttlock_ble.coordinator import (
+        STALE_UNLOCKED_PROBE_MAX_ATTEMPTS,
+        STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS,
+    )
+
+    conn = _mock_connection()
+    coordinator = _log_coordinator(hass, conn)
+    coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+    await hass.async_block_till_done()
+    _age_unlocked_reading(coordinator)
+    with patch.object(coordinator, "async_request_refresh") as refresh:
+        for _ in range(STALE_UNLOCKED_PROBE_MAX_ATTEMPTS):
+            coordinator.async_apply_advertisement(
+                MAC, _advertisement(unlocked=True, dormant=True)
+            )
+            await hass.async_block_till_done()
+            async_fire_time_changed(
+                hass,
+                dt_util.utcnow()
+                + timedelta(seconds=STALE_UNLOCKED_PROBE_MAX_COOLDOWN_SECONDS + 1),
+            )
+            await hass.async_block_till_done()
+        assert refresh.call_count == STALE_UNLOCKED_PROBE_MAX_ATTEMPTS
+
+        coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=False))
+        await hass.async_block_till_done()
+        assert MAC not in coordinator._stale_unlocked_probes
+
+        coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
+        await hass.async_block_till_done()
+        _age_unlocked_reading(coordinator)
+        coordinator.async_apply_advertisement(
+            MAC, _advertisement(unlocked=True, dormant=True)
+        )
+        await hass.async_block_till_done()
+    assert refresh.call_count == STALE_UNLOCKED_PROBE_MAX_ATTEMPTS + 1
+
+
 async def test_a_sighting_of_an_unknown_lock_reads_nothing(hass) -> None:
     coordinator = _coordinator(hass, {})
     coordinator.config_entry = _task_entry(hass)
