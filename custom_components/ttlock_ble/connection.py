@@ -29,6 +29,7 @@ from .const import DOMAIN, LOGGER
 from .data import TtlockBleLogCursor
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from datetime import datetime
 
     from bleak import BleakClient
@@ -95,6 +96,7 @@ class TtlockBleConnection:
         hass: HomeAssistant,
         key: VirtualKey,
         log_cursor: TtlockBleLogCursor | None = None,
+        work_allowed: Callable[[], bool] | None = None,
     ) -> None:
         """
         Bind to the HA instance and the credentials for a single lock.
@@ -113,6 +115,7 @@ class TtlockBleConnection:
         self._lock = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
         self._closing = False
+        self._work_allowed = work_allowed
         self._disconnected = asyncio.Event()
         self._operation_log_requested = False
         cursor = log_cursor or TtlockBleLogCursor()
@@ -146,20 +149,24 @@ class TtlockBleConnection:
         and recover missing notifications. This adds lock battery work;
         actual consumption depends on the firmware.
         """
-        if self._task is not None:
+        if self._task is not None or not self._can_work():
             return
-        self._closing = False
         self._task = self._hass.async_create_background_task(
             self._async_maintain(),
             name=f"ttlock_ble.connection.{self._key.lockMac}",
         )
 
-    async def async_stop(self) -> None:
-        """Cancel the background loop and release the BLE connection."""
+    def async_inhibit(self) -> None:
+        """Reject queued work before asynchronous teardown can run."""
         self._closing = True
         self._disconnected.set()
-        if self._task is not None:
+        if self._task is not None and not self._task.cancelling():
             self._task.cancel()
+
+    async def async_stop(self) -> None:
+        """Cancel the background loop and release the BLE connection."""
+        self.async_inhibit()
+        if self._task is not None:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
@@ -522,15 +529,19 @@ class TtlockBleConnection:
         lock's single central slot with nobody left to close it, and
         block the connection the reloaded entry is trying to make.
         """
-        if self._closing:
+        if not self._can_work():
             return None
         if self._client is not None and self._client.is_connected:
             return self._client
         await self._async_disconnect_locked()
-        device = async_ble_device_from_address(
-            self._hass,
-            self._key.lockMac,
-            connectable=True,
+        device = (
+            async_ble_device_from_address(
+                self._hass,
+                self._key.lockMac,
+                connectable=True,
+            )
+            if self._can_work()
+            else None
         )
         if device is None:
             return None
@@ -544,7 +555,7 @@ class TtlockBleConnection:
         started_at = time.monotonic()
         try:
             await client.connect()
-        except Exception as exc:  # noqa: BLE001
+        except (Exception, asyncio.CancelledError) as exc:
             # `TTLockError` alone is not enough: the SDK's connect path
             # leaves `start_notify` unwrapped, so bleak raises a plain
             # `BleakError` when the link drops between the connect and
@@ -557,8 +568,15 @@ class TtlockBleConnection:
             LOGGER.debug("BLE connect failed for %s: %s", self._key.lockMac, exc)
             with contextlib.suppress(Exception):
                 await client.disconnect()
+            if isinstance(exc, asyncio.CancelledError):
+                raise
             self._quality.record_failure()
             self._broadcast_quality()
+            return None
+        if not self._can_work():
+            client.remove_event_listener(self._on_event)
+            with contextlib.suppress(Exception):
+                await client.disconnect()
             return None
         self._quality.record_success(time.monotonic() - started_at)
         self._broadcast_quality()
@@ -607,6 +625,8 @@ class TtlockBleConnection:
         the unsynced-records flag the coordinator reads the log on, so the
         permanent loop reads it itself after every push.
         """
+        if not self._can_work():
+            return
         if self._task is not None:
             self._operation_log_requested = True
         async_dispatcher_send(
@@ -642,7 +662,7 @@ class TtlockBleConnection:
         next command.
         """
         backoff = RECONNECT_INITIAL_BACKOFF
-        while not self._closing:
+        while self._can_work():
             try:
                 reconnecting = not self.is_connected
                 # Stamped before the read, so a push dispatched while it is
@@ -687,3 +707,9 @@ class TtlockBleConnection:
                 )
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, RECONNECT_MAX_BACKOFF)
+
+    def _can_work(self) -> bool:
+        """Check both the terminal stop flag and the current registry flag."""
+        return not self._closing and (
+            self._work_allowed is None or self._work_allowed()
+        )

@@ -64,13 +64,15 @@ def _mock_connection(*, query_return=(0, 80), mac="AA:BB:CC:DD:EE:FF") -> MagicM
 
 
 def _coordinator(hass, connections, descriptions=None, clock_syncs=None):
-    return TtlockBleDataUpdateCoordinator(
+    coordinator = TtlockBleDataUpdateCoordinator(
         hass=hass,
         connections=connections,
         descriptions=descriptions or TtlockBleDeviceDescriptionStore(hass),
         clock_syncs=clock_syncs or TtlockBleClockSyncStore(hass),
         credentials=TtlockBleCredentialStore(hass),
     )
+    coordinator.config_entry = _task_entry(hass)
+    return coordinator
 
 
 async def test_poll_keeps_state_when_log_read_fails(hass) -> None:
@@ -186,7 +188,7 @@ async def test_apply_advertisement_publishes_state_without_polling(
 
 
 async def test_apply_advertisement_keeps_the_other_locks(hass) -> None:
-    coordinator = _coordinator(hass, {})
+    coordinator = _coordinator(hass, {MAC: _mock_connection()})
     coordinator.async_set_updated_data({"OTHER": {"locked": None}})
     coordinator.async_apply_advertisement(
         "AA:BB:CC:DD:EE:FF", _advertisement(unlocked=False)
@@ -197,7 +199,7 @@ async def test_apply_advertisement_keeps_the_other_locks(hass) -> None:
 
 async def test_dormant_advertisement_keeps_the_last_known_state(hass) -> None:
     """The dormancy bit clears the bolt bit with the radio, not with the bolt."""
-    coordinator = _coordinator(hass, {})
+    coordinator = _coordinator(hass, {MAC: _mock_connection()})
     coordinator.async_apply_advertisement(
         "AA:BB:CC:DD:EE:FF",
         _advertisement(unlocked=True, battery=66),
@@ -212,11 +214,13 @@ async def test_dormant_advertisement_keeps_the_last_known_state(hass) -> None:
 
 
 async def test_dormant_advertisement_reports_no_state_when_none_is_known(hass) -> None:
-    coordinator = _coordinator(hass, {})
-    coordinator.async_apply_advertisement(
-        "AA:BB:CC:DD:EE:FF",
-        _advertisement(unlocked=False, dormant=True),
-    )
+    coordinator = _coordinator(hass, {MAC: _mock_connection(query_return=None)})
+    with patch.object(coordinator, "_async_probe_device"):
+        coordinator.async_apply_advertisement(
+            "AA:BB:CC:DD:EE:FF",
+            _advertisement(unlocked=False, dormant=True),
+        )
+        await hass.async_block_till_done()
     state = coordinator.data["AA:BB:CC:DD:EE:FF"]
     assert state["locked"] is None
     assert state["battery_level"] == 66
@@ -224,7 +228,7 @@ async def test_dormant_advertisement_reports_no_state_when_none_is_known(hass) -
 
 
 async def test_has_state_is_false_until_a_lock_state_is_known(hass) -> None:
-    coordinator = _coordinator(hass, {})
+    coordinator = _coordinator(hass, {MAC: _mock_connection()})
     assert coordinator.async_has_state("AA:BB:CC:DD:EE:FF") is False
     coordinator.async_set_updated_data(
         {"AA:BB:CC:DD:EE:FF": {"locked": None}},
@@ -332,7 +336,7 @@ async def test_dormant_advertisement_still_reads_the_log(hass) -> None:
     """Anything done at the door is recorded, then the lock goes back to sleep."""
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh"):
+    with patch.object(coordinator, "_async_probe_device"):
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True, records=True)
         )
@@ -415,7 +419,7 @@ async def test_a_dormant_sighting_reads_the_bolt_position_when_unknown(hass) -> 
     """A dormant frame has no position, but proves the lock is in range."""
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh") as refresh:
+    with patch.object(coordinator, "_async_probe_device") as refresh:
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True)
         )
@@ -427,7 +431,7 @@ async def test_an_awake_sighting_reads_nothing(hass) -> None:
     """The advertisement already carried the position; there is nothing to ask."""
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh") as refresh:
+    with patch.object(coordinator, "_async_probe_device") as refresh:
         coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=False))
         await hass.async_block_till_done()
     refresh.assert_not_called()
@@ -436,7 +440,7 @@ async def test_an_awake_sighting_reads_nothing(hass) -> None:
 async def test_the_read_is_not_repeated_on_every_advertisement(hass) -> None:
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh") as refresh:
+    with patch.object(coordinator, "_async_probe_device") as refresh:
         for _ in range(3):
             coordinator.async_apply_advertisement(
                 MAC, _advertisement(unlocked=False, dormant=True)
@@ -455,7 +459,7 @@ async def test_the_probe_retries_without_a_new_advertisement(hass) -> None:
 
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh") as refresh:
+    with patch.object(coordinator, "_async_probe_device") as refresh:
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True)
         )
@@ -481,7 +485,7 @@ async def test_state_probe_retries_are_bounded(hass) -> None:
 
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh") as refresh:
+    with patch.object(coordinator, "_async_probe_device") as refresh:
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True)
         )
@@ -514,7 +518,7 @@ async def test_a_known_position_stops_the_reads(hass) -> None:
     coordinator = _log_coordinator(hass, conn)
     coordinator.async_apply_advertisement(MAC, _advertisement(unlocked=True))
     await hass.async_block_till_done()
-    with patch.object(coordinator, "async_request_refresh") as refresh:
+    with patch.object(coordinator, "_async_probe_device") as refresh:
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True)
         )
@@ -525,7 +529,7 @@ async def test_a_known_position_stops_the_reads(hass) -> None:
 async def test_a_sighting_of_an_unknown_lock_reads_nothing(hass) -> None:
     coordinator = _coordinator(hass, {})
     coordinator.config_entry = _task_entry(hass)
-    with patch.object(coordinator, "async_request_refresh") as refresh:
+    with patch.object(coordinator, "_async_probe_device") as refresh:
         coordinator.async_note_lock_seen("11:22:33:44:55:66")
         await hass.async_block_till_done()
     refresh.assert_not_called()
@@ -535,7 +539,7 @@ async def test_learning_the_position_disarms_the_pending_read(hass) -> None:
     """The rate limit exists to space retries, not to outlive their reason."""
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh"):
+    with patch.object(coordinator, "_async_probe_device"):
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True)
         )
@@ -694,7 +698,7 @@ async def test_shutdown_cancels_the_pending_log_retry(hass) -> None:
     """Left armed, the retry re-arms itself for the rest of the HA run."""
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh"):
+    with patch.object(coordinator, "_async_probe_device"):
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, records=True)
         )
@@ -709,7 +713,7 @@ async def test_shutdown_cancels_the_pending_log_retry(hass) -> None:
 async def test_shutdown_cancels_the_pending_state_probe(hass) -> None:
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh"):
+    with patch.object(coordinator, "_async_probe_device"):
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, dormant=True)
         )
@@ -732,7 +736,7 @@ async def test_a_cancelled_retry_never_fires_again(hass) -> None:
 
     conn = _mock_connection()
     coordinator = _log_coordinator(hass, conn)
-    with patch.object(coordinator, "async_request_refresh"):
+    with patch.object(coordinator, "_async_probe_device"):
         coordinator.async_apply_advertisement(
             MAC, _advertisement(unlocked=False, records=True)
         )
@@ -1344,7 +1348,7 @@ async def test_poll_stamps_the_reading_with_the_time_it_was_read(hass) -> None:
 
 
 async def test_awake_advertisement_is_stamped_with_the_time_it_was_heard(hass) -> None:
-    coordinator = _coordinator(hass, {})
+    coordinator = _coordinator(hass, {MAC: _mock_connection()})
     with patch(
         "custom_components.ttlock_ble.coordinator.time.monotonic",
         return_value=42.0,
@@ -1357,7 +1361,7 @@ async def test_awake_advertisement_is_stamped_with_the_time_it_was_heard(hass) -
 
 async def test_dormant_advertisement_keeps_the_old_reading_timestamp(hass) -> None:
     """A dormant frame carries no bolt position, so it must not look like a new read."""
-    coordinator = _coordinator(hass, {})
+    coordinator = _coordinator(hass, {MAC: _mock_connection()})
     with patch(
         "custom_components.ttlock_ble.coordinator.time.monotonic",
         return_value=42.0,
